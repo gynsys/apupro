@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func, or_, and_, text, case
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -322,14 +322,61 @@ def get_items_paginated(
             if hc:
                 query = query.filter(or_(CostItem.CovPar == None, ~CostItem.CovPar.startswith(hc)))
 
+    # Deduplicar por código COVENIN real (CovPar): cuando hay duplicados (ej. LAI484 vs U311100150),
+    # conservar una única fila priorizando CodPar == CovPar y PreUni > 0.
+    has_real_covpar = and_(
+        CostItem.CovPar.isnot(None),
+        func.trim(CostItem.CovPar) != "",
+        ~func.upper(CostItem.CovPar).like("%S/C%"),
+        ~func.upper(CostItem.CovPar).like("%S/N%"),
+        ~func.upper(CostItem.CovPar).like("%SIN COD%"),
+    )
+    dedup_key = case(
+        (has_real_covpar, func.upper(func.trim(CostItem.CovPar))),
+        else_=CostItem.CodPar,
+    )
+    canonical_rank = case(
+        (func.upper(func.trim(func.coalesce(CostItem.CovPar, ""))) == func.upper(func.trim(CostItem.CodPar)), 0),
+        else_=1,
+    )
+    price_rank = case(
+        (func.coalesce(CostItem.PreUni, 0) > 0, 0),
+        else_=1,
+    )
+    ranked_subq = (
+        query.with_entities(
+            CostItem.CodPar.label("cod_par"),
+            func.row_number()
+            .over(
+                partition_by=dedup_key,
+                order_by=[
+                    canonical_rank.asc(),
+                    price_rank.asc(),
+                    func.coalesce(CostItem.PreUni, 0).desc(),
+                    CostItem.CodPar.asc(),
+                ],
+            )
+            .label("rn"),
+        )
+        .subquery()
+    )
+
+    dedup_query = db.query(CostItem).join(
+        ranked_subq,
+        and_(CostItem.CodPar == ranked_subq.c.cod_par, ranked_subq.c.rn == 1),
+    )
+
     # Priorizar partidas con COVENIN completo (formato [LETRA].[9 DÍGITOS] como C.110800300)
     covenin_priority = case(
         (func.length(CostItem.CovPar) == 11, 0),  # COVENIN completo tiene 11 caracteres (LETRA + punto + 9 dígitos)
         else_=1  # Otros tienen prioridad 1
     )
+    covenin_sort_key = func.upper(
+        func.coalesce(func.nullif(func.trim(CostItem.CovPar), ""), CostItem.CodPar)
+    )
 
     # Optimización: SELECT COUNT(*) OVER() fusiona el conteo total con la consulta paginada en un único viaje a la BD
-    query_with_count = query.add_columns(func.count().over().label("full_count"))
+    query_with_count = dedup_query.add_columns(func.count().over().label("full_count"))
 
     if search:
         clean_search = strip_accents(search).lower().strip()
@@ -340,15 +387,15 @@ def get_items_paginated(
         )
         sim_expr = func.similarity(func.lower(func.f_unaccent(CostItem.Descri)), clean_search)
         combined_score = (ts_rank_expr * 2.0) + sim_expr
-        rows = query_with_count.order_by(combined_score.desc(), covenin_priority, CostItem.CodPar).offset(skip).limit(limit).all()
+        rows = query_with_count.order_by(combined_score.desc(), covenin_priority, covenin_sort_key).offset(skip).limit(limit).all()
     else:
-        rows = query_with_count.order_by(covenin_priority, CostItem.CodPar).offset(skip).limit(limit).all()
+        rows = query_with_count.order_by(covenin_priority, covenin_sort_key).offset(skip).limit(limit).all()
 
     if rows:
         total = rows[0][1]
         items = [r[0] for r in rows]
     else:
-        total = query.count() if skip > 0 else 0
+        total = dedup_query.count() if skip > 0 else 0
         items = []
 
     return total, items
