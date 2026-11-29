@@ -1,8 +1,29 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { getCatalogStats } from '../../modules/costbase/services/costbaseService';
 
 export default function HeroSection({ onLoginClick }) {
+  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, specialties: 13 });
+
+  useEffect(() => {
+    let active = true;
+    getCatalogStats()
+      .then((data) => {
+        if (active && data?.total_items) {
+          setCatalogStats({
+            total_items: Number(data.total_items),
+            specialties: Number(data.specialties || 13),
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const formattedTotal = Number(catalogStats.total_items || 16859).toLocaleString('es-VE');
+
   return (
     <section className="relative overflow-hidden bg-slate-950 text-white min-h-[100dvh] flex items-center pt-24 pb-12">
       {/* Background gradients */}
@@ -15,7 +36,9 @@ export default function HeroSection({ onLoginClick }) {
         <div className="max-w-4xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-sm mb-6 sm:mb-8 animate-fade-in">
             <span className="flex h-2 w-2 rounded-full bg-blue-500 animate-pulse shrink-0" />
-            <span className="text-xs sm:text-sm font-medium text-slate-300">El nuevo estándar en Análisis de Precios Unitarios</span>
+            <span className="text-xs sm:text-sm font-medium text-slate-300">
+              Catálogo maestro más completo de Venezuela · {formattedTotal} partidas APU en {catalogStats.specialties} especialidades
+            </span>
           </div>
           
           <h1 className="text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-tight mb-6 sm:mb-8 leading-tight">
@@ -47,7 +70,26 @@ export default function HeroSection({ onLoginClick }) {
             </button>
           </div>
 
-          <div className="mt-16 flex flex-wrap justify-center gap-6 sm:gap-12 text-slate-400">
+          <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 max-w-3xl mx-auto">
+            <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 backdrop-blur-sm">
+              <div className="text-2xl sm:text-3xl font-extrabold text-blue-400 tabular-nums">{formattedTotal}</div>
+              <div className="text-xs sm:text-sm text-slate-300 font-medium mt-0.5">Partidas APU únicas</div>
+            </div>
+            <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 backdrop-blur-sm">
+              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 tabular-nums">{catalogStats.specialties}</div>
+              <div className="text-xs sm:text-sm text-slate-300 font-medium mt-0.5">Especialidades</div>
+            </div>
+            <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 backdrop-blur-sm">
+              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400">IA + PDF</div>
+              <div className="text-xs sm:text-sm text-slate-300 font-medium mt-0.5">Importación inteligente</div>
+            </div>
+            <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 backdrop-blur-sm">
+              <div className="text-2xl sm:text-3xl font-extrabold text-amber-400">100%</div>
+              <div className="text-xs sm:text-sm text-slate-300 font-medium mt-0.5">Control de Obra y Cómputos</div>
+            </div>
+          </div>
+
+          <div className="mt-10 flex flex-wrap justify-center gap-6 sm:gap-12 text-slate-400">
             <div className="flex items-center gap-2">
               <CheckCircle2 size={20} className="text-blue-500" />
               <span>Base de Datos Sincronizada</span>

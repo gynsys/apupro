@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FiSearch, FiLayers, FiArrowRight, FiBox, FiTool, FiUsers, FiDatabase, FiTrash2 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import cost360Service from '../services/cost360Service';
+import { getCatalogStats } from '../services/costbaseService';
 import { cost360DatabaseService } from '../../../services/cost360DatabaseService';
 import { SiteConfigContext } from '../../../App';
 import CatalogResourceTab from '../components/CatalogResourceTab';
@@ -93,6 +94,25 @@ const Cost360Dashboard = () => {
     onlyCoded: selectedDatabase === 'master' && window.ARKO_SITE_CONFIG?.forceOnlyCodedMaster === true,
     autoSearch: true
   });
+
+  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, specialties: 13 });
+
+  useEffect(() => {
+    let active = true;
+    getCatalogStats()
+      .then((data) => {
+        if (active && data?.total_items) {
+          setCatalogStats({
+            total_items: Number(data.total_items),
+            specialties: Number(data.specialties || 13),
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleDeleteCustomItem = (item) => {
     const code = item.CovPar || item.CodPar;
@@ -185,10 +205,17 @@ const Cost360Dashboard = () => {
           >
             <FiDatabase size={20} className="sm:w-[22px] sm:h-[22px]" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="text-base sm:text-xl font-extrabold text-slate-800 tracking-tight leading-snug">
               Explora las Bases de Datos, Insumos, Materiales o Personal
             </h1>
+            <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
+              Catálogo maestro activo:{' '}
+              <span className="font-bold text-blue-700">
+                {Number(catalogStats.total_items || 16859).toLocaleString('es-VE')} partidas APU
+              </span>{' '}
+              en <span className="font-bold text-indigo-700">{catalogStats.specialties} especialidades</span>
+            </p>
           </div>
         </div>
 

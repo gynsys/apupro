@@ -1,4 +1,5 @@
 import json
+import time
 import urllib.parse
 import uuid
 from typing import Any, Dict, List, Optional
@@ -10,7 +11,7 @@ from app.core.logging import logger
 from app.db.base import get_db
 from app.api.v1.endpoints.arko import get_current_arko_admin, get_optional_arko_admin
 from app.db.models.arko import ArkoAdmin
-from app.db.models.costbase import CustomCostItem
+from app.db.models.costbase import CostItem, CustomCostItem
 from app.db.models.budget import Budget, BudgetItem
 from app.schemas.costbase import (
     CostItemListResponse,
@@ -37,6 +38,32 @@ from app.api.v1.endpoints.costbase.common import (
 )
 
 router = APIRouter()
+
+_CATALOG_STATS_CACHE: Dict[str, Any] = {"ts": 0.0, "total_items": 16859}
+_CATALOG_STATS_TTL_SEC: float = 600.0
+
+
+@router.get("/catalog-stats")
+def get_catalog_stats(db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """Estadísticas públicas cacheadas del catálogo maestro de partidas."""
+    now = time.monotonic()
+    if (now - float(_CATALOG_STATS_CACHE.get("ts", 0.0))) < _CATALOG_STATS_TTL_SEC:
+        return {
+            "total_items": int(_CATALOG_STATS_CACHE["total_items"]),
+            "specialties": 13,
+        }
+    try:
+        set_schema_for_db(db, "master")
+        total_items = int(db.query(func.count(CostItem.CodPar)).scalar() or 0)
+        if total_items > 0:
+            _CATALOG_STATS_CACHE["ts"] = now
+            _CATALOG_STATS_CACHE["total_items"] = total_items
+    except Exception:
+        total_items = int(_CATALOG_STATS_CACHE.get("total_items", 16859))
+    return {
+        "total_items": total_items,
+        "specialties": 13,
+    }
 
 
 def _is_uuid_like(val: str) -> bool:

@@ -42,6 +42,11 @@ export const normalizeCoveninCode = (code) => {
   return cleaned;
 };
 
+export const getCatalogStats = async () => {
+  const response = await cost360ApiClient.get('/catalog-stats');
+  return response.data;
+};
+
 /**
  * Fetch a list of cost items (Partidas)
  * @param {number} skip - Offset for pagination
