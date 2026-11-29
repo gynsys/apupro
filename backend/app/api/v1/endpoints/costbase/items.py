@@ -44,25 +44,34 @@ _CATALOG_STATS_TTL_SEC: float = 600.0
 
 
 @router.get("/catalog-stats")
-def get_catalog_stats(db: Session = Depends(get_db)) -> Dict[str, Any]:
-    """Estadísticas públicas cacheadas del catálogo maestro de partidas."""
+def get_catalog_stats(
+    database_id: str = "master",
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Estadísticas públicas cacheadas del catálogo activo de partidas."""
+    clean_db = (database_id or "master").strip()
+    if clean_db in ("personalizada", "compartidos"):
+        return {"total_items": 0, "specialties": 13, "database_id": clean_db}
+
     now = time.monotonic()
-    if (now - float(_CATALOG_STATS_CACHE.get("ts", 0.0))) < _CATALOG_STATS_TTL_SEC:
+    if clean_db == "master" and (now - float(_CATALOG_STATS_CACHE.get("ts", 0.0))) < _CATALOG_STATS_TTL_SEC:
         return {
             "total_items": int(_CATALOG_STATS_CACHE["total_items"]),
             "specialties": 13,
+            "database_id": "master",
         }
     try:
-        set_schema_for_db(db, "master")
+        set_schema_for_db(db, clean_db)
         total_items = int(db.query(func.count(CostItem.CodPar)).scalar() or 0)
-        if total_items > 0:
+        if clean_db == "master" and total_items > 0:
             _CATALOG_STATS_CACHE["ts"] = now
             _CATALOG_STATS_CACHE["total_items"] = total_items
     except Exception:
-        total_items = int(_CATALOG_STATS_CACHE.get("total_items", 16859))
+        total_items = int(_CATALOG_STATS_CACHE.get("total_items", 16859)) if clean_db == "master" else 0
     return {
         "total_items": total_items,
         "specialties": 13,
+        "database_id": clean_db,
     }
 
 

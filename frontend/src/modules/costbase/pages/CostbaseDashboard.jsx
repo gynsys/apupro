@@ -6,6 +6,7 @@ import cost360Service from '../services/cost360Service';
 import { getCatalogStats } from '../services/costbaseService';
 import { cost360DatabaseService } from '../../../services/cost360DatabaseService';
 import { SiteConfigContext } from '../../../App';
+import { useDatabaseContext } from '../../../contexts/DatabaseContext';
 import CatalogResourceTab from '../components/CatalogResourceTab';
 import Cost360SearchBar from '../components/Cost360SearchBar';
 import { useCost360Search } from '../hooks/useCost360Search';
@@ -38,6 +39,9 @@ const Cost360Dashboard = () => {
   
   const navigate = useNavigate();
   const { config } = useContext(SiteConfigContext);
+  const { databases: contextDatabases = [] } = useDatabaseContext() || {};
+  const availableDatabases = contextDatabases.length > 0 ? contextDatabases : databases;
+  const activeDbMeta = availableDatabases.find((d) => d.id === selectedDatabase);
 
   useEffect(() => {
     if (dbParam && dbParam !== selectedDatabase) {
@@ -95,16 +99,22 @@ const Cost360Dashboard = () => {
     autoSearch: true
   });
 
-  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, specialties: 13 });
+  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, specialties: 13, database_id: 'master' });
 
   useEffect(() => {
     let active = true;
-    getCatalogStats()
+    if (selectedDatabase === 'personalizada' || selectedDatabase === 'compartidos') {
+      return () => {
+        active = false;
+      };
+    }
+    getCatalogStats(selectedDatabase)
       .then((data) => {
-        if (active && data?.total_items) {
+        if (active && typeof data?.total_items === 'number') {
           setCatalogStats({
             total_items: Number(data.total_items),
             specialties: Number(data.specialties || 13),
+            database_id: data.database_id || selectedDatabase,
           });
         }
       })
@@ -112,7 +122,14 @@ const Cost360Dashboard = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [selectedDatabase]);
+
+  const activeCatalogCount =
+    !search && !searchCovenin && totalItems > 0
+      ? totalItems
+      : selectedDatabase === 'personalizada' || selectedDatabase === 'compartidos'
+      ? totalItems
+      : Number(catalogStats.total_items || 0);
 
   const handleDeleteCustomItem = (item) => {
     const code = item.CovPar || item.CodPar;
@@ -210,11 +227,36 @@ const Cost360Dashboard = () => {
               Explora las Bases de Datos, Insumos, Materiales o Personal
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
-              Catálogo maestro activo:{' '}
-              <span className="font-bold text-blue-700">
-                {Number(catalogStats.total_items || 16859).toLocaleString('es-VE')} partidas APU
-              </span>{' '}
-              en <span className="font-bold text-indigo-700">{catalogStats.specialties} especialidades</span>
+              {selectedDatabase === 'master' ? (
+                <>
+                  Catálogo maestro activo:{' '}
+                  <span className="font-bold text-blue-700">
+                    {Number(activeCatalogCount || 0).toLocaleString('es-VE')} partidas APU
+                  </span>{' '}
+                  en <span className="font-bold text-indigo-700">{catalogStats.specialties} especialidades</span>
+                </>
+              ) : selectedDatabase === 'personalizada' ? (
+                <>
+                  Mi Base Personalizada activa:{' '}
+                  <span className="font-bold text-blue-700">
+                    {Number(activeCatalogCount || 0).toLocaleString('es-VE')} partidas APU
+                  </span>
+                </>
+              ) : selectedDatabase === 'compartidos' ? (
+                <>
+                  APUs Compartidos activos:{' '}
+                  <span className="font-bold text-blue-700">
+                    {Number(activeCatalogCount || 0).toLocaleString('es-VE')} partidas APU
+                  </span>
+                </>
+              ) : (
+                <>
+                  {activeDbMeta?.name || selectedDatabase} activo:{' '}
+                  <span className="font-bold text-blue-700">
+                    {Number(activeCatalogCount || 0).toLocaleString('es-VE')} partidas APU
+                  </span>
+                </>
+              )}
             </p>
           </div>
         </div>

@@ -16,6 +16,7 @@ from app.api.v1.endpoints.costbase import ai_generation
 from app.api.v1.endpoints.costbase import custom_apus
 from app.api.v1.endpoints.costbase import export
 from app.api.v1.endpoints.costbase import typesafe_admin
+from app.api.v1.endpoints.costbase import complementary
 
 router = APIRouter()
 
@@ -27,6 +28,7 @@ router.include_router(ai_generation.router)
 router.include_router(custom_apus.router)
 router.include_router(export.router)
 router.include_router(typesafe_admin.router)
+router.include_router(complementary.router)
 
 __all__ = [
     "router",
@@ -44,4 +46,5 @@ __all__ = [
     "custom_apus",
     "export",
     "typesafe_admin",
+    "complementary",
 ]

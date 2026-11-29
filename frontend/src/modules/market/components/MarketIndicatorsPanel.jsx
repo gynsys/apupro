@@ -11,6 +11,7 @@ import DatabaseSelector from '../../costbase/components/layout/DatabaseSelector'
 import CloneDatabaseModal from '../../costbase/components/modals/CloneDatabaseModal';
 import BulkPriceModal from '../../costbase/components/modals/BulkPriceModal';
 import PDFUpdaterTab from '../../costbase/components/PDFUpdaterTab';
+import ComplementaryItemsPanel from '../../costbase/components/ComplementaryItemsPanel';
 import { useDatabaseContext } from '../../../contexts/DatabaseContext';
 
 export default function MarketIndicatorsPanel({
@@ -282,6 +283,19 @@ export default function MarketIndicatorsPanel({
           <FileText className="w-4 h-4" />
           <span>Update desde PDFs (Cotizaciones IA)</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveMode('complementary')}
+          className={`flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-all cursor-pointer ${
+            activeMode === 'complementary'
+              ? 'bg-indigo-600 text-white shadow-sm font-bold'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Partidas Complementarias</span>
+        </button>
       </div>
 
       {activeMode === 'leaders' ? (
@@ -431,10 +445,16 @@ export default function MarketIndicatorsPanel({
             )}
           </div>
         </>
-      ) : (
+      ) : activeMode === 'pdfs' ? (
         <PDFUpdaterTab 
           selectedDatabase={currentDbId}
           onSuccess={() => fetchIndicators(currentDbId)}
+        />
+      ) : (
+        <ComplementaryItemsPanel
+          targetDatabaseId={currentDbId}
+          targetDatabaseName={currentDb?.name}
+          onSyncCompleted={() => dbContext?.refreshDatabases?.()}
         />
       )}
 

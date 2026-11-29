@@ -42,8 +42,22 @@ export const normalizeCoveninCode = (code) => {
   return cleaned;
 };
 
-export const getCatalogStats = async () => {
-  const response = await cost360ApiClient.get('/catalog-stats');
+export const getCatalogStats = async (databaseId = 'master') => {
+  const response = await cost360ApiClient.get('/catalog-stats', {
+    params: { database_id: databaseId || 'master' },
+  });
+  return response.data;
+};
+
+export const getComplementarySummary = async (targetDatabaseId) => {
+  const response = await cost360ApiClient.get('/complementary-summary', {
+    params: { target_database_id: targetDatabaseId },
+  });
+  return response.data;
+};
+
+export const syncComplementaryItems = async (payload) => {
+  const response = await cost360ApiClient.post('/complementary-sync', payload);
   return response.data;
 };
 
