@@ -462,21 +462,27 @@ export default function MedicionesTab({
   const handleAddMacroRows = (macroRows, meta = {}) => {
     if (!Array.isArray(macroRows) || macroRows.length === 0) return;
     const instanceId = meta.instanceId || `macro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const templateId = meta.templateId || 'pared_perimetral';
     const enriched = macroRows.map((row) => ({
       ...row,
       macro_instance_id: instanceId,
-      macro_template_id: 'pared_perimetral',
+      macro_template_id: templateId,
       macro_input: meta.input || null,
     }));
     rowsDispatch({
       type: meta.instanceId ? 'REPLACE_MACRO_ROWS' : 'ADD_ROWS',
       payload: { rows: enriched, instanceId, activeChapter },
     });
-    toast.success(`${enriched.length} partida(s) de pared perimetral agregadas`);
+    const label = templateId === 'muro_cantiliver' ? 'muro en cantilíver' : 'pared perimetral';
+    toast.success(`${enriched.length} partida(s) de ${label} ${meta.instanceId ? 'actualizadas' : 'agregadas'}`);
   };
 
   const macroInstances = useMemo(() => {
     const map = new Map();
+    const templateLabels = {
+      pared_perimetral: 'Pared perimetral',
+      muro_cantiliver: 'Muro en cantilíver',
+    };
     capturedItems.forEach((row) => {
       if (!row.macro_instance_id || !row.macro_input) return;
       if (!map.has(row.macro_instance_id)) {
@@ -484,7 +490,7 @@ export default function MedicionesTab({
           id: row.macro_instance_id,
           templateId: row.macro_template_id,
           input: row.macro_input,
-          name: row.macro_template_id === 'pared_perimetral' ? 'Pared perimetral' : 'Macro actividad',
+          name: templateLabels[row.macro_template_id] || 'Macro actividad',
           rowCount: 0,
         });
       }

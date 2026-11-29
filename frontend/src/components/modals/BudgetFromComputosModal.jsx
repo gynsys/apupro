@@ -1277,10 +1277,11 @@ export default function BudgetFromComputosModal({ isOpen, onClose, onCreated, in
       setCurrentDraftId(`draft-${Date.now()}`);
     }
     const instanceId = meta.instanceId || `macro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const templateId = meta.templateId || 'pared_perimetral';
     const enriched = rows.map((row) => ({
       ...row,
       macro_instance_id: instanceId,
-      macro_template_id: 'pared_perimetral',
+      macro_template_id: templateId,
       macro_input: meta.input || null,
     }));
     rowsDispatch({
@@ -1292,6 +1293,10 @@ export default function BudgetFromComputosModal({ isOpen, onClose, onCreated, in
 
   const macroInstances = useMemo(() => {
     const map = new Map();
+    const templateLabels = {
+      pared_perimetral: 'Pared perimetral',
+      muro_cantiliver: 'Muro en cantilíver',
+    };
     capturedItems.forEach((row) => {
       if (!row.macro_instance_id || !row.macro_input) return;
       if (!map.has(row.macro_instance_id)) {
@@ -1299,7 +1304,7 @@ export default function BudgetFromComputosModal({ isOpen, onClose, onCreated, in
           id: row.macro_instance_id,
           templateId: row.macro_template_id,
           input: row.macro_input,
-          name: row.macro_template_id === 'pared_perimetral' ? 'Pared perimetral' : 'Macro actividad',
+          name: templateLabels[row.macro_template_id] || 'Macro actividad',
           rowCount: 0,
         });
       }

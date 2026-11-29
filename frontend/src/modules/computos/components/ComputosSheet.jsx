@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import ComputosCards from './ComputosCards.jsx';
 import ComputosTable from './ComputosTable.jsx';
 import PerimeterWallModal from './PerimeterWallModal.jsx';
+import { CantileverWallModal } from '../cantileverWall/index.js';
 import PasteComputosModal from './modals/PasteComputosModal.jsx';
 import { serializeRowsToTsv, parseTabularComputosClipboard, KOSTOS360_CLIPBOARD_KEY } from '../domain/clipboard.js';
 import { isItemEmpty } from '../domain/rows.js';
@@ -39,6 +40,8 @@ export default function ComputosSheet({
 }) {
   const [showWallModal, setShowWallModal] = useState(false);
   const [wallEditing, setWallEditing] = useState(null);
+  const [showCantileverModal, setShowCantileverModal] = useState(false);
+  const [cantileverEditing, setCantileverEditing] = useState(null);
 
   // Estados de selección independiente: Mediciones (ITEM) y Descripción
   const [selectedMeasurementIds, setSelectedMeasurementIds] = useState(new Set());
@@ -389,8 +392,20 @@ export default function ComputosSheet({
                   <button
                     key={macro.id}
                     type="button"
-                    onClick={() => { setWallEditing(macro); setShowWallModal(true); }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                    onClick={() => {
+                      if (macro.templateId === 'muro_cantiliver') {
+                        setCantileverEditing(macro);
+                        setShowCantileverModal(true);
+                      } else {
+                        setWallEditing(macro);
+                        setShowWallModal(true);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                      macro.templateId === 'muro_cantiliver'
+                        ? 'border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100'
+                        : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                    }`}
                     title="Editar macro actividad y recalcular"
                   >
                     {macro.name} · {macro.rowCount} partidas
@@ -402,15 +417,26 @@ export default function ComputosSheet({
           </div>
 
           {onAddMacroRows && (
-            <button
-              type="button"
-              onClick={() => { setWallEditing(null); setShowWallModal(true); }}
-              className="flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-900 shadow-xs hover:bg-amber-100 cursor-pointer"
-              title="Incluir macro actividad de pared perimetral"
-            >
-              <Plus className="h-4 w-4 text-amber-700" />
-              <span>Incluir pared perimetral</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setCantileverEditing(null); setShowCantileverModal(true); }}
+                className="flex items-center gap-1.5 rounded-xl border border-blue-400 bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-900 shadow-xs hover:bg-blue-100 cursor-pointer"
+                title="Calculadora avanzada de muro de contención en cantilíver"
+              >
+                <Plus className="h-4 w-4 text-blue-700" />
+                <span>Incluir muro en cantilíver</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setWallEditing(null); setShowWallModal(true); }}
+                className="flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-900 shadow-xs hover:bg-amber-100 cursor-pointer"
+                title="Incluir macro actividad de pared perimetral"
+              >
+                <Plus className="h-4 w-4 text-amber-700" />
+                <span>Incluir pared perimetral</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -426,6 +452,14 @@ export default function ComputosSheet({
         initialInput={wallEditing?.input || null}
         instanceId={wallEditing?.id || null}
         onClose={() => { setShowWallModal(false); setWallEditing(null); }}
+        onApply={onAddMacroRows}
+      />
+
+      <CantileverWallModal
+        isOpen={showCantileverModal}
+        initialInput={cantileverEditing?.input || null}
+        instanceId={cantileverEditing?.id || null}
+        onClose={() => { setShowCantileverModal(false); setCantileverEditing(null); }}
         onApply={onAddMacroRows}
       />
 

@@ -44,4 +44,11 @@ describe('componentes de la planilla', () => {
     expect(screen.getByText(/Cómputo en cascada/i)).toBeTruthy();
     expect(screen.getByText(/Incluir en planilla/i)).toBeTruthy();
   });
+
+  it('abre la calculadora avanzada de muro en cantilíver', () => {
+    render(<ComputosSheet {...baseProps} viewMode="table" onAddMacroRows={() => {}} />);
+    fireEvent.click(screen.getByText('Incluir muro en cantilíver'));
+    expect(screen.getByText(/Calculadora Avanzada: Muro en cantilíver/i)).toBeTruthy();
+    expect(screen.getByText(/Cómputo Métrico Detallado/i)).toBeTruthy();
+  });
 });
