@@ -227,6 +227,36 @@ def get_items_paginated(
                         CostItem.Categoria == "RA"
                     )
                 )
+            elif clean_cov.startswith("PT"):
+                # Partidas Petroleras: en BD tienen Categoria='PETROLERA' y CovPar 'P...' (ej. PT4 -> P4...)
+                pt_suffix = clean_cov[2:]
+                if pt_suffix:
+                    p_prefix = f"P{pt_suffix}"
+                    query = query.filter(
+                        or_(
+                            CostItem.CovPar.ilike(f"{p_prefix}%"),
+                            func.replace(CostItem.CovPar, '.', '').ilike(f"{p_prefix}%"),
+                            CostItem.CovPar.ilike(f"{clean_cov}%"),
+                            CostItem.CodPar.ilike(f"{clean_cov}%"),
+                        )
+                    )
+                else:
+                    query = query.filter(
+                        or_(
+                            CostItem.Categoria == "PETROLERA",
+                            CostItem.CovPar.ilike("P%"),
+                            CostItem.CovPar.ilike("PT%"),
+                            CostItem.CodPar.ilike("PT%"),
+                        )
+                    )
+            elif clean_cov == "V":
+                query = query.filter(
+                    or_(
+                        CostItem.Categoria == "TELECOMUNICACIONES",
+                        CostItem.CovPar.ilike("V%"),
+                        CostItem.CodPar.ilike("V%"),
+                    )
+                )
             elif clean_cov.startswith("HC"):
                 # Partidas de hidrÃ¡ulica (ej: HC15210, HC.15210, HC 15210)
                 query = query.filter(

@@ -25,9 +25,10 @@ const Cost360SearchBar = ({
   const [categoriesOpen, setCategoriesOpen] = useState(false);
 
   const configContext = useContext(SiteConfigContext);
-  const hiddenCategories = configContext?.config?.hiddenCategories || [];
+  const onlyCodedGlobal = configContext?.config?.forceOnlyCodedMaster === true;
+  const hiddenCategories = onlyCodedGlobal ? (configContext?.config?.hiddenCategories || []) : [];
   
-  // Filtrar el árbol principal para ocultar las categorías desactivadas
+  // Filtrar el árbol principal solo cuando el filtro estricto público está activo
   const visibleTree = useMemo(() => {
     return coveninTree.filter(c => !hiddenCategories.includes(c.code));
   }, [coveninTree, hiddenCategories]);

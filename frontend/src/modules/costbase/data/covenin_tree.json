@@ -10735,7 +10735,7 @@
   },
   {
     "code": "PT",
-    "name": "PARTIDAS PTTROLERAS E INSTALACIONES",
+    "name": "PARTIDAS PETROLERAS E INSTALACIONES",
     "children": [
       {
         "code": "PT1",
@@ -10846,7 +10846,7 @@
             "children": [
               {
                 "code": "PT321",
-                "name": "  PILOTES, MUROS ESPTCIALES Y OBRAS AFINES",
+                "name": "  PILOTES, MUROS ESPECIALES Y OBRAS AFINES",
                 "children": []
               },
               {
@@ -11589,7 +11589,7 @@
       },
       {
         "code": "PT6",
-        "name": "INSTALACIONES SANITARIAS Y ESPTCIALES",
+        "name": "INSTALACIONES SANITARIAS Y ESPECIALES",
         "children": [
           {
             "code": "PT61",
@@ -11597,7 +11597,7 @@
             "children": [
               {
                 "code": "PT611",
-                "name": "TUBERÍAS PARA AGUAS CLARAS Y ESPTCIALES",
+                "name": "TUBERÍAS PARA AGUAS CLARAS Y ESPECIALES",
                 "children": []
               },
               {
