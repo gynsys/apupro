@@ -22,11 +22,11 @@ import { OfflineStatusBanner } from '../../modules/offline';
 const NAV_ITEMS = [
   { name: 'Presupuestos', href: '/budgets',           Icon: FileText },
   { name: 'Revisor de Presupuestos', href: '/budget-review', Icon: ShieldAlert },
-  { name: 'Visor Bases de Datos', href: '/costbase',   altHrefs: ['/cost360'], Icon: Database, exact: true  },
-  { name: 'Gestion Bases de Datos', href: '/costbase/databases', altHrefs: ['/cost360/databases'], Icon: Server   },
-  { name: 'Crear APU nuevo', href: '/costbase/ai-generator?mode=manual', altHrefs: ['/cost360/ai-generator?mode=manual', '/cost360/ai-generator'], Icon: FileText },
-  { name: 'Crear APU desde existente', href: '/costbase/ai-generator?mode=import', altHrefs: ['/cost360/ai-generator?mode=import'], Icon: Copy },
-  { name: 'Crear APU con IA', href: '/costbase/ai-generator?mode=ia', altHrefs: ['/cost360/ai-generator?mode=ia'], Icon: Cpu }
+  { name: 'Visor Bases de Datos', href: '/catalogo',   altHrefs: ['/costbase', '/cost360'], Icon: Database, exact: true  },
+  { name: 'Gestion Bases de Datos', href: '/catalogo/databases', altHrefs: ['/costbase/databases', '/cost360/databases'], Icon: Server   },
+  { name: 'Crear APU nuevo', href: '/catalogo/ai-generator?mode=manual', altHrefs: ['/costbase/ai-generator?mode=manual', '/cost360/ai-generator?mode=manual', '/cost360/ai-generator'], Icon: FileText },
+  { name: 'Crear APU desde existente', href: '/catalogo/ai-generator?mode=import', altHrefs: ['/costbase/ai-generator?mode=import', '/cost360/ai-generator?mode=import'], Icon: Copy },
+  { name: 'Crear APU con IA', href: '/catalogo/ai-generator?mode=ia', altHrefs: ['/costbase/ai-generator?mode=ia', '/cost360/ai-generator?mode=ia'], Icon: Cpu }
 ];
 
 export default function AppLayout() {
@@ -75,7 +75,7 @@ export default function AppLayout() {
   const getNavItems = () => {
     let items = [...NAV_ITEMS];
     if (user?.email === 'admin@arko360.net') {
-      items.push({ name: 'Mantenimiento BD', href: '/costbase/admin-db', altHrefs: ['/cost360/admin-db'], Icon: FaTools });
+      items.push({ name: 'Mantenimiento BD', href: '/catalogo/admin-db', altHrefs: ['/costbase/admin-db', '/cost360/admin-db'], Icon: FaTools });
     }
     return items;
   };
@@ -482,20 +482,20 @@ export default function AppLayout() {
 
           {/* 2. Bases de Datos */}
           <Link
-            to="/costbase"
+            to="/catalogo"
             className={`flex flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] touch-target rounded-lg transition-colors ${
-              (location.pathname === '/costbase' || location.pathname === '/costbase/databases' || location.pathname.startsWith('/cost360')) && !location.pathname.includes('ai-generator')
+              (location.pathname === '/catalogo' || location.pathname === '/catalogo/databases' || location.pathname === '/costbase' || location.pathname === '/costbase/databases' || location.pathname.startsWith('/cost360')) && !location.pathname.includes('ai-generator')
                 ? 'text-blue-600 font-bold'
                 : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
           >
-            <Database size={20} className={(location.pathname === '/costbase' || location.pathname === '/costbase/databases' || location.pathname.startsWith('/cost360')) && !location.pathname.includes('ai-generator') ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
+            <Database size={20} className={(location.pathname === '/catalogo' || location.pathname === '/catalogo/databases' || location.pathname === '/costbase' || location.pathname === '/costbase/databases' || location.pathname.startsWith('/cost360')) && !location.pathname.includes('ai-generator') ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
             <span className="text-[10px] leading-tight truncate">Bases</span>
           </Link>
 
           {/* 3. Crear APU con IA */}
           <Link
-            to="/costbase/ai-generator?mode=ia"
+            to="/catalogo/ai-generator?mode=ia"
             className={`flex flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] touch-target rounded-lg transition-colors ${
               location.pathname.includes('ai-generator')
                 ? 'text-indigo-600 font-bold'

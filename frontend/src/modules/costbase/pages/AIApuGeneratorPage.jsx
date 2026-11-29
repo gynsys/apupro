@@ -32,7 +32,11 @@ export default function AIApuGeneratorPage() {
   const [searchParams] = useSearchParams();
   const modeParam = searchParams.get('mode');
   const guidedParam = searchParams.get('guided');
-  const basePath = location.pathname.startsWith('/cost360') ? '/cost360' : '/costbase';
+  const basePath = location.pathname.startsWith('/catalogo')
+    ? '/catalogo'
+    : location.pathname.startsWith('/cost360')
+    ? '/cost360'
+    : '/costbase';
 
   const { user } = useContext(AuthContext);
   const isSuperAdmin = Boolean(

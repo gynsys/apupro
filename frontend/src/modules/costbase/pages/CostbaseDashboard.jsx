@@ -90,7 +90,7 @@ const Cost360Dashboard = () => {
     forceSearch: handleSearch
   } = useCost360Search({
     databaseId: selectedDatabase,
-    limit: 1000,
+    limit: 50,
     onlyCoded: selectedDatabase === 'master' && window.ARKO_SITE_CONFIG?.forceOnlyCodedMaster === true,
     autoSearch: true
   });
@@ -349,7 +349,7 @@ const Cost360Dashboard = () => {
                   return (
                   <li
                     key={item.id || item.CodPar}
-                    onClick={() => navigate(`/cost360/apu/${targetId}?db=${selectedDatabase}`)}
+                    onClick={() => navigate(`/catalogo/apu/${targetId}?db=${selectedDatabase}`)}
                     className="group cursor-pointer transition-all duration-200 border-l-4 border-transparent hover:border-blue-600 hover:bg-blue-50/90 hover:shadow-md hover:translate-x-1"
                   >
                     <div className="px-5 py-4 flex items-center justify-between gap-4">

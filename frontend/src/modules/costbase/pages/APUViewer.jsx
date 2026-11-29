@@ -179,18 +179,18 @@ export default function APUViewer() {
   };
 
   const handleBack = () => {
-    if (fromParam === 'admin-db' || fromParam === '/cost360/admin-db') {
-      navigate('/cost360/admin-db');
-    } else if (fromParam === 'ai-generator-libre' || location.state?.from === '/cost360/ai-generator?mode=ia&guided=false') {
-      navigate('/cost360/ai-generator?mode=ia&guided=false');
-    } else if (fromParam === 'ai-generator-chat' || location.state?.from === '/cost360/ai-generator?mode=ia&guided=true') {
-      navigate('/cost360/ai-generator?mode=ia&guided=true');
+    if (fromParam === 'admin-db' || fromParam === '/catalogo/admin-db' || fromParam === '/cost360/admin-db') {
+      navigate('/catalogo/admin-db');
+    } else if (fromParam === 'ai-generator-libre' || location.state?.from === '/catalogo/ai-generator?mode=ia&guided=false' || location.state?.from === '/cost360/ai-generator?mode=ia&guided=false') {
+      navigate('/catalogo/ai-generator?mode=ia&guided=false');
+    } else if (fromParam === 'ai-generator-chat' || location.state?.from === '/catalogo/ai-generator?mode=ia&guided=true' || location.state?.from === '/cost360/ai-generator?mode=ia&guided=true') {
+      navigate('/catalogo/ai-generator?mode=ia&guided=true');
     } else if (location.state?.from) {
       navigate(location.state.from);
     } else if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/cost360');
+      navigate('/catalogo');
     }
   };
 
@@ -243,7 +243,7 @@ export default function APUViewer() {
                 setDeleting(true);
                 await cost360Service.deleteCustomApu(item?.id || id);
                 toast.success("Partida eliminada correctamente");
-                navigate(fromParam || '/cost360?db=personalizada');
+                navigate(fromParam || '/catalogo?db=personalizada');
               } catch (err) {
                 toast.error(err.response?.data?.detail || "Error al eliminar la partida");
               } finally {

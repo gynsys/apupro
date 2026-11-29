@@ -291,6 +291,19 @@ export const CONTEXTUAL_SUGGESTIONS = {
     'backup-restauracion',
     'compartir-presupuestos'
   ],
+  '/catalogo': [
+    'bases-de-datos',
+    'configuracion-costos',
+    'generador-apu-ia'
+  ],
+  '/catalogo/databases': [
+    'bases-de-datos',
+    'configuracion-costos'
+  ],
+  '/catalogo/ai-generator': [
+    'generador-apu-ia',
+    'bases-de-datos'
+  ],
   '/costbase': [
     'bases-de-datos',
     'configuracion-costos',

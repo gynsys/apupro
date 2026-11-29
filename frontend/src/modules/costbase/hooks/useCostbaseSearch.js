@@ -71,14 +71,19 @@ export const useCostbaseSearch = ({
   useEffect(() => {
     if (autoSearch) {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-      searchTimeoutRef.current = setTimeout(() => {
+      const isInitialOrEmpty = !searchQuery && !searchCovenin;
+      if (isInitialOrEmpty) {
         fetchResults(0, false).catch(e => console.error(e));
-      }, debounceMs);
+      } else {
+        searchTimeoutRef.current = setTimeout(() => {
+          fetchResults(0, false).catch(e => console.error(e));
+        }, debounceMs);
+      }
     }
     return () => {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
-  }, [fetchResults, autoSearch, debounceMs]);
+  }, [fetchResults, autoSearch, debounceMs, searchQuery, searchCovenin]);
 
   const loadMore = () => {
     if (!isSearching && hasMore) {

@@ -116,9 +116,9 @@ function App() {
                     <Route index element={<CalculadoraFCASPage />} />
                   </Route>
 
-                  {/* RUTAS DE BASE MAESTRA - COSTBASE (Protegidas) */}
+                  {/* RUTAS PRINCIPALES DE CATÁLOGO MAESTRO DE PARTIDAS Y APUs */}
                   <Route
-                    path="/costbase"
+                    path="/catalogo"
                     element={
                       <ProtectedRoute>
                         <AppLayout />
@@ -133,21 +133,38 @@ function App() {
                     <Route path="market-admin" element={<MarketAdminPage />} />
                   </Route>
 
-                  {/* ALIAS RETROCOMPATIBLES /cost360 */}
+                  {/* ALIAS RETROCOMPATIBLES /costbase -> /catalogo */}
+                  <Route path="/costbase" element={<Navigate to="/catalogo" replace />} />
+                  <Route path="/costbase/databases" element={<Navigate to="/catalogo/databases" replace />} />
+                  <Route path="/costbase/ai-generator" element={<Navigate to="/catalogo/ai-generator" replace />} />
+                  <Route path="/costbase/admin-db" element={<Navigate to="/catalogo/admin-db" replace />} />
+                  <Route path="/costbase/market-admin" element={<Navigate to="/catalogo/market-admin" replace />} />
                   <Route
-                    path="/cost360"
+                    path="/costbase/apu/:id"
                     element={
                       <ProtectedRoute>
                         <AppLayout />
                       </ProtectedRoute>
                     }
                   >
-                    <Route index element={<CostbaseDashboard />} />
-                    <Route path="apu/:id" element={<APUViewer />} />
-                    <Route path="ai-generator" element={<AIApuGeneratorPage />} />
-                    <Route path="databases" element={<DatabaseManagementPage />} />
-                    <Route path="admin-db" element={<AdminDatabasePage />} />
-                    <Route path="market-admin" element={<MarketAdminPage />} />
+                    <Route index element={<APUViewer />} />
+                  </Route>
+
+                  {/* ALIAS RETROCOMPATIBLES /cost360 -> /catalogo */}
+                  <Route path="/cost360" element={<Navigate to="/catalogo" replace />} />
+                  <Route path="/cost360/databases" element={<Navigate to="/catalogo/databases" replace />} />
+                  <Route path="/cost360/ai-generator" element={<Navigate to="/catalogo/ai-generator" replace />} />
+                  <Route path="/cost360/admin-db" element={<Navigate to="/catalogo/admin-db" replace />} />
+                  <Route path="/cost360/market-admin" element={<Navigate to="/catalogo/market-admin" replace />} />
+                  <Route
+                    path="/cost360/apu/:id"
+                    element={
+                      <ProtectedRoute>
+                        <AppLayout />
+                      </ProtectedRoute>
+                    }
+                  >
+                    <Route index element={<APUViewer />} />
                   </Route>
 
                   {/* RUTA DE VISTA PREVIA COMPARTIDA (Accesible con y sin sesión) */}

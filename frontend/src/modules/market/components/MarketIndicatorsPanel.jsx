@@ -142,7 +142,7 @@ export default function MarketIndicatorsPanel({
     if (onManageDatabases) {
       onManageDatabases();
     } else {
-      navigate('/cost360/databases');
+      navigate('/catalogo/databases');
     }
   };
 

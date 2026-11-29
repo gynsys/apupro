@@ -372,7 +372,7 @@ const AdminDatabasePage = () => {
               onDatabaseChange={setSelectedDatabase}
               currentDbObj={currentDbObj}
               onTogglePublish={handleTogglePublish}
-              onManageDatabases={() => navigate('/cost360/databases')}
+              onManageDatabases={() => navigate('/catalogo/databases')}
               onDatabaseCreated={(newDb) => {
                 reloadDatabases();
                 setSelectedDatabase(newDb.id);
