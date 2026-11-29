@@ -370,9 +370,8 @@ def get_items_paginated(
         target_query = query
 
     # Orden de listado por defecto:
-    # 0 = Partidas codificadas de Edificaciones (E...)
-    # 1 = Otras partidas codificadas (Vialidad C, Urbanismo U, Mantenimiento M, Reparaciones R, RA, etc.)
-    # 2 = Partidas sin código (S/C, ES/C, C-12-10-S/C, etc.)
+    # 0 = Todas las partidas codificadas (por código COVENIN natural: A, C, E, H, M, R, U, RA...)
+    # 1 = Partidas sin código (S/C, ES/C, C-12-10-S/C, etc.) al final
     is_coded_item = and_(
         CostItem.CovPar.isnot(None),
         func.trim(CostItem.CovPar) != "",
@@ -385,9 +384,8 @@ def get_items_paginated(
         ),
     )
     sort_tier = case(
-        (and_(is_coded_item, func.upper(func.trim(CostItem.CovPar)).like("E%")), 0),
-        (is_coded_item, 1),
-        else_=2,
+        (is_coded_item, 0),
+        else_=1,
     )
     covenin_sort_key = func.upper(
         func.coalesce(func.nullif(func.trim(CostItem.CovPar), ""), CostItem.CodPar)
