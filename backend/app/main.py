@@ -118,6 +118,59 @@ try:
                 except Exception as ex:
                     logger.warning(f"Aviso en auto-migración de esquema: {ex}")
             conn.commit()
+
+        # Migración única (2026-11-29): respaldar y eliminar duplicados por CovPar en cost360_items
+        # y desactivar forceOnlyCodedMaster para listar todo el catálogo (16,859 partidas).
+        if _is_pg_engine:
+            try:
+                with engine.begin() as mconn:
+                    bkp_exists = mconn.execute(
+                        text("SELECT to_regclass('public.cost360_items_bkp_20261129')")
+                    ).scalar()
+                    if bkp_exists is None:
+                        mconn.execute(text("CREATE TABLE cost360_items_bkp_20261129 AS SELECT * FROM cost360_items"))
+                        mconn.execute(text("CREATE TABLE IF NOT EXISTS cost360_apu_materials_bkp_20261129 AS SELECT * FROM cost360_apu_materials"))
+                        mconn.execute(text("CREATE TABLE IF NOT EXISTS cost360_apu_equipment_bkp_20261129 AS SELECT * FROM cost360_apu_equipment"))
+                        mconn.execute(text("CREATE TABLE IF NOT EXISTS cost360_apu_labor_bkp_20261129 AS SELECT * FROM cost360_apu_labor"))
+
+                        dup_rows = mconn.execute(text('''
+                            WITH ranked AS (
+                                SELECT "CodPar",
+                                       ROW_NUMBER() OVER (
+                                           PARTITION BY CASE
+                                               WHEN "CovPar" IS NOT NULL AND trim("CovPar") != ''
+                                                    AND upper("CovPar") NOT LIKE '%S/C%'
+                                                    AND upper("CovPar") NOT LIKE '%S/N%'
+                                                    AND upper("CovPar") NOT LIKE '%SIN COD%'
+                                               THEN upper(trim("CovPar"))
+                                               ELSE "CodPar"
+                                           END
+                                           ORDER BY
+                                               CASE WHEN upper(trim(coalesce("CovPar", ''))) = upper(trim("CodPar")) THEN 0 ELSE 1 END,
+                                               CASE WHEN coalesce("PreUni", 0) > 0 THEN 0 ELSE 1 END,
+                                               coalesce("PreUni", 0) DESC,
+                                               "CodPar" ASC
+                                       ) AS rn
+                                FROM cost360_items
+                            )
+                            SELECT "CodPar" FROM ranked WHERE rn > 1
+                        ''')).fetchall()
+                        dup_codes = [r[0] for r in dup_rows]
+                        if dup_codes:
+                            mconn.execute(text('DELETE FROM cost360_apu_materials WHERE "CodPar" = ANY(:codes)'), {"codes": dup_codes})
+                            mconn.execute(text('DELETE FROM cost360_apu_equipment WHERE "CodPar" = ANY(:codes)'), {"codes": dup_codes})
+                            mconn.execute(text('DELETE FROM cost360_apu_labor WHERE "CodPar" = ANY(:codes)'), {"codes": dup_codes})
+                            mconn.execute(text('DELETE FROM cost360_items WHERE "CodPar" = ANY(:codes)'), {"codes": dup_codes})
+                            logger.info(f"Migración 2026-11-29: eliminadas {len(dup_codes)} partidas duplicadas de cost360_items")
+
+                        with arko_engine.begin() as aconn:
+                            aconn.execute(text("""
+                                UPDATE arko_admins
+                                SET site_config = jsonb_set(site_config::jsonb, '{forceOnlyCodedMaster}', 'false'::jsonb, true)
+                                WHERE email = 'admin@arko360.net' AND site_config IS NOT NULL
+                            """))
+            except Exception as _dup_exc:
+                logger.warning(f"Aviso en limpieza de duplicados cost360_items: {_dup_exc}")
         logger.info("Schema migrations for arko_admins verified successfully.")
 
         with engine.connect() as conn:
