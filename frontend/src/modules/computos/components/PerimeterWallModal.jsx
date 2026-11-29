@@ -73,9 +73,24 @@ export default function PerimeterWallModal({ isOpen, onClose, onApply, initialIn
             return { ...row, match_status: 'manual' };
           }
           try {
-            const result = await fetchItems(0, 3, row.description, 'master');
+            const result = await fetchItems(0, 8, row.description, '', 'master');
             const items = Array.isArray(result) ? result : (result?.items || []);
-            const match = items.find((item) => item && (item.CodPar || item.cod_par));
+            const normUnit = (u) => {
+              const s = String(u || '').trim().toUpperCase();
+              if (s === 'KGF') return 'KG';
+              if (s === 'ML') return 'M';
+              if (s === 'M²') return 'M2';
+              if (s === 'M³') return 'M3';
+              return s;
+            };
+            const targetUnit = normUnit(row.unit);
+            const unitMatched = items.find(
+              (item) =>
+                item &&
+                (item.CodPar || item.cod_par) &&
+                normUnit(item.UniPar || item.unit) === targetUnit
+            );
+            const match = unitMatched || null;
             if (!match) return { ...row, match_status: 'description_only' };
             return {
               ...row,

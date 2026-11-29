@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, Layers, Plus, Ruler, ShieldAlert, X } from 'lucide-react';
+import { Calculator, Layers, Plus, RefreshCw, Ruler, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { fetchItems } from '../../costbase/services/costbaseService.js';
 import CantileverWallDiagram from './CantileverWallDiagram.jsx';
-import { calculateCantileverWall } from './cantileverWallCalculation.js';
+import {
+  calculateCantileverWall,
+  isPerimeterBlockExtension,
+  predimensionCantileverWall,
+} from './cantileverWallCalculation.js';
 import {
   CANTILEVER_BLOCK_TYPES,
   CANTILEVER_WALL_TEMPLATE,
   DEFAULT_CANTILEVER_INPUT,
   REBAR_DIAMETER_OPTIONS,
+  SOIL_PUSH_PROFILES,
   TOP_EXTENSION_MODES,
 } from './cantileverWallConstants.js';
 
@@ -60,13 +65,29 @@ function Toggle({ label, checked, onChange }) {
   );
 }
 
+function normalizeUnitForMatch(unit) {
+  const u = String(unit || '').trim().toUpperCase();
+  if (u === 'KGF') return 'KG';
+  if (u === 'M²') return 'M2';
+  if (u === 'M³') return 'M3';
+  if (u === 'ML') return 'M';
+  if (u === 'PZA' || u === 'U') return 'UND';
+  return u;
+}
+
 async function resolveCatalogMatch(row) {
   const queries = [row.searchHint, row.description].filter(Boolean);
+  const targetUnit = normalizeUnitForMatch(row.unit);
   for (const query of queries) {
-    const result = await fetchItems(0, 3, query, 'master');
+    const result = await fetchItems(0, 8, query, '', 'master');
     const items = Array.isArray(result) ? result : (result?.items || []);
-    const match = items.find((item) => item && (item.CodPar || item.cod_par));
-    if (match) return match;
+    const validItems = items.filter((item) => item && (item.CodPar || item.cod_par));
+    if (!validItems.length) continue;
+
+    const unitMatched = validItems.find(
+      (item) => normalizeUnitForMatch(item.UniPar || item.unit) === targetUnit
+    );
+    if (unitMatched) return unitMatched;
   }
   return null;
 }
@@ -100,6 +121,81 @@ export default function CantileverWallModal({
   if (!isOpen) return null;
 
   const set = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
+
+  const applyPredimensionToForm = (nextBase) => {
+    const predim = predimensionCantileverWall(nextBase.retainingHeight, {
+      soilType: nextBase.soilType,
+      topExtensionType: nextBase.topExtensionType,
+      topExtensionHeight: nextBase.topExtensionHeight,
+      blockType: nextBase.blockType,
+      solidWallThickness: nextBase.solidWallThickness,
+    });
+    return { ...nextBase, ...predim };
+  };
+
+  const handleRetainingHeightChange = (value) => {
+    setForm((prev) => {
+      const next = { ...prev, retainingHeight: value };
+      if (prev.autoPredimension && Number(value) > 0) {
+        return applyPredimensionToForm(next);
+      }
+      return next;
+    });
+  };
+
+  const handleSoilTypeChange = (value) => {
+    setForm((prev) => {
+      const next = { ...prev, soilType: value };
+      if (prev.autoPredimension) {
+        return applyPredimensionToForm(next);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleAutoPredimension = (enabled) => {
+    setForm((prev) => {
+      const next = { ...prev, autoPredimension: enabled };
+      return enabled ? applyPredimensionToForm(next) : next;
+    });
+  };
+
+  const handleRunPredimensionNow = () => {
+    setForm((prev) => applyPredimensionToForm(prev));
+  };
+
+  const handleTopModeChange = (mode) => {
+    setForm((prev) => {
+      const next = { ...prev, topExtensionType: mode };
+      if (mode === 'none') {
+        next.topExtensionHeight = 0;
+      } else {
+        if (!prev.topExtensionHeight || Number(prev.topExtensionHeight) <= 0) {
+          next.topExtensionHeight = 1.5;
+        }
+        if (mode === 'concrete_block_wall' && !String(prev.blockType || '').startsWith('concreto_')) {
+          next.blockType = 'concreto_15';
+        } else if (mode === 'clay_block_wall' && !String(prev.blockType || '').startsWith('arcilla_')) {
+          next.blockType = 'arcilla_15';
+        }
+      }
+      return prev.autoPredimension ? applyPredimensionToForm(next) : next;
+    });
+  };
+
+  const handleTopHeightChange = (value) => {
+    setForm((prev) => {
+      const num = value === '' ? '' : Math.max(0, Number(value));
+      const next = { ...prev, topExtensionHeight: num };
+      if (num === 0) {
+        next.topExtensionType = 'none';
+      } else if (Number(num) > 0 && prev.topExtensionType === 'none') {
+        next.topExtensionType = 'concrete_block_wall';
+      }
+      return prev.autoPredimension ? applyPredimensionToForm(next) : next;
+    });
+  };
+
   const setOverride = (key, field, value) => {
     setOverrides((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), [field]: value } }));
   };
@@ -176,20 +272,69 @@ export default function CantileverWallModal({
         <div className="grid flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[410px_1fr] sm:p-5">
           {/* PANEL IZQUIERDO: PARÁMETROS */}
           <section className="flex flex-col gap-3">
-            <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-blue-950">
-                <Ruler className="h-4 w-4 text-blue-700" />
-                <span>Longitud y Resumen de las 3 Alturas (m)</span>
+            <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-blue-950">
+                  <Ruler className="h-4 w-4 text-blue-700" />
+                  <span>Longitud y 3 Alturas (m)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRunPredimensionNow}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-white px-2 py-1 text-[10px] font-extrabold text-blue-800 hover:bg-blue-100 cursor-pointer"
+                  title="Recalcular zapata, pantalla y acero según altura de empuje H2"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Predimensionar por H2
+                </button>
               </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2">
                 <NumInput label="Longitud muro (m)" value={form.length} onChange={(v) => set('length', v)} step={0.1} />
                 <NumInput label="H1 Excavación (m)" value={form.excavationDepth} onChange={(v) => set('excavationDepth', v)} />
-                <NumInput label="H2 Empuje (m)" value={form.retainingHeight} onChange={(v) => set('retainingHeight', v)} />
+                <NumInput label="H2 Empuje (m)" value={form.retainingHeight} onChange={handleRetainingHeightChange} />
                 <NumInput
-                  label="H3 Corona+ (m)"
+                  label="H3 Corona+ (0 = sin pared)"
                   value={form.topExtensionType === 'none' ? 0 : form.topExtensionHeight}
-                  onChange={(v) => set('topExtensionHeight', v)}
+                  onChange={handleTopHeightChange}
                 />
+              </div>
+              <div className="grid grid-cols-1 gap-2 pt-1 border-t border-blue-200/70">
+                <div className="flex items-center justify-between gap-2">
+                  <Toggle
+                    label="Predimensionado automático según H2"
+                    checked={form.autoPredimension}
+                    onChange={handleToggleAutoPredimension}
+                  />
+                  <Sparkles className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                </div>
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-bold text-slate-600">Perfil de empuje del suelo</span>
+                  <select
+                    value={form.soilType || 'normal'}
+                    onChange={(e) => handleSoilTypeChange(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
+                  >
+                    {Object.values(SOIL_PUSH_PROFILES).map((prof) => (
+                      <option key={prof.id} value={prof.id}>
+                        {prof.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-bold text-slate-600">Tipo de pared sobre el muro (H3)</span>
+                  <select
+                    value={Number(form.topExtensionHeight) <= 0 ? 'none' : form.topExtensionType}
+                    onChange={(e) => handleTopModeChange(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                  >
+                    {Object.values(TOP_EXTENSION_MODES).map((mode) => (
+                      <option key={mode.id} value={mode.id}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
             </div>
 
@@ -269,7 +414,7 @@ export default function CantileverWallModal({
                   Zona 2 · Pantalla de Contención (Resiste Empuje)
                 </p>
                 <div className="grid grid-cols-3 gap-2">
-                  <NumInput label="Altura H2 (m)" value={form.retainingHeight} onChange={(v) => set('retainingHeight', v)} />
+                  <NumInput label="Altura H2 (m)" value={form.retainingHeight} onChange={handleRetainingHeightChange} />
                   <NumInput label="Esp. base (m)" value={form.stemBaseThickness} onChange={(v) => set('stemBaseThickness', v)} />
                   <NumInput label="Esp. corona (m)" value={form.stemTopThickness} onChange={(v) => set('stemTopThickness', v)} />
                 </div>
@@ -321,8 +466,8 @@ export default function CantileverWallModal({
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-bold text-slate-700">Tipo de remate sobre corona</span>
                   <select
-                    value={form.topExtensionType}
-                    onChange={(e) => set('topExtensionType', e.target.value)}
+                    value={Number(form.topExtensionHeight) <= 0 ? 'none' : form.topExtensionType}
+                    onChange={(e) => handleTopModeChange(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     {Object.values(TOP_EXTENSION_MODES).map((mode) => (
@@ -333,21 +478,30 @@ export default function CantileverWallModal({
                   </select>
                 </label>
 
-                {form.topExtensionType !== 'none' && (
+                {form.topExtensionType !== 'none' && Number(form.topExtensionHeight) > 0 ? (
                   <>
                     <NumInput
                       label="Altura H3 sobre corona del muro (m)"
                       value={form.topExtensionHeight}
-                      onChange={(v) => set('topExtensionHeight', v)}
+                      onChange={handleTopHeightChange}
                     />
 
-                    {form.topExtensionType === 'perimeter_wall' ? (
+                    {isPerimeterBlockExtension(form.topExtensionType) ? (
                       <div className="space-y-2.5 rounded-xl border border-amber-200 bg-white p-2.5">
                         <label className="block">
-                          <span className="mb-1 block text-[11px] font-bold text-slate-700">Bloque de concreto o arcilla</span>
+                          <span className="mb-1 block text-[11px] font-bold text-slate-700">Espesor / bloque</span>
                           <select
                             value={form.blockType}
-                            onChange={(e) => set('blockType', e.target.value)}
+                            onChange={(e) => {
+                              const nextBlk = e.target.value;
+                              setForm((prev) => ({
+                                ...prev,
+                                blockType: nextBlk,
+                                topExtensionType: nextBlk.startsWith('arcilla_')
+                                  ? 'clay_block_wall'
+                                  : 'concrete_block_wall',
+                              }));
+                            }}
                             className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
                           >
                             {Object.entries(CANTILEVER_BLOCK_TYPES).map(([id, blk]) => (
@@ -422,6 +576,10 @@ export default function CantileverWallModal({
                       )}
                     </div>
                   </>
+                ) : (
+                  <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600">
+                    Altura H3 = <strong>0 m</strong>: el muro llega hasta su corona estructural sin pared ni muro superior. Cambia el selector o ingresa una altura H3 mayor a 0 para agregar pared de bloques con machones o muro macizo.
+                  </div>
                 )}
               </div>
             )}
@@ -451,15 +609,27 @@ export default function CantileverWallModal({
               </div>
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
                 <div className="text-[10px] font-bold text-amber-700 uppercase">
-                  {form.topExtensionType === 'perimeter_wall' ? 'Bloques / Mach.' : 'Relleno'}
+                  {isPerimeterBlockExtension(form.topExtensionType) && Number(form.topExtensionHeight) > 0
+                    ? 'Bloques / Mach.'
+                    : 'Relleno'}
                 </div>
                 <div className="text-sm font-black text-amber-950">
-                  {form.topExtensionType === 'perimeter_wall'
+                  {isPerimeterBlockExtension(form.topExtensionType) && Number(form.topExtensionHeight) > 0
                     ? `${Math.ceil(preview.totals.blocksCount)} und / ${preview.totals.machonCount}m`
                     : `${preview.totals.backfillM3} m³`}
                 </div>
               </div>
             </div>
+
+            {preview.diagnostics?.warnings?.length > 0 && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                {preview.diagnostics.warnings.map((warn) => (
+                  <div key={warn} className="font-semibold">
+                    ⚠ {warn}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Tabla de partidas generadas */}
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">

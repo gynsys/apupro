@@ -1,4 +1,5 @@
 import React from 'react';
+import { isPerimeterBlockExtension } from './cantileverWallCalculation.js';
 
 /**
  * Corte transversal paramétrico SVG del Muro en Cantilíver con sus 3 alturas acotadas:
@@ -20,6 +21,7 @@ export default function CantileverWallDiagram({ form, geometry }) {
   } = geometry || {};
 
   const topMode = form?.topExtensionType || 'none';
+  const isBlockWall = isPerimeterBlockExtension(topMode);
   const showTop = topMode !== 'none' && topExtensionHeight > 0;
   const topThick =
     topMode === 'solid_wall'
@@ -218,11 +220,11 @@ export default function CantileverWallDiagram({ form, geometry }) {
               y={topEdgeY}
               width={topPx}
               height={topH}
-              fill={topMode === 'perimeter_wall' ? 'url(#blockHatch)' : '#cbd5e1'}
-              stroke={topMode === 'perimeter_wall' ? '#fb923c' : '#334155'}
+              fill={isBlockWall ? 'url(#blockHatch)' : '#cbd5e1'}
+              stroke={topMode === 'clay_block_wall' ? '#ea580c' : isBlockWall ? '#fb923c' : '#334155'}
               strokeWidth="1.5"
             />
-            {topMode === 'perimeter_wall' && form?.includeTopBeam && (
+            {isBlockWall && form?.includeTopBeam && (
               <rect
                 x={topX - 1}
                 y={topEdgeY}
@@ -288,11 +290,11 @@ export default function CantileverWallDiagram({ form, geometry }) {
             H3 Corona+: {showTop ? `${topExtensionHeight.toFixed(2)} m` : '0.00 m'}
           </text>
           <text x="10" y="94" fill="#cbd5e1">
-            {topMode === 'perimeter_wall'
-              ? `Bloques + ${geometry?.machonCount || 0} machones`
-              : topMode === 'solid_wall'
-                ? `Muro macizo e=${Number(form?.solidWallThickness || 0.2).toFixed(2)}m`
-                : 'Sin extensión superior'}
+            {!showTop
+              ? 'Sin pared sobre corona'
+              : isBlockWall
+                ? `${topMode === 'clay_block_wall' ? 'Arcilla' : 'Concreto'} + ${geometry?.machonCount || 0} mach.`
+                : `Muro macizo e=${Number(form?.solidWallThickness || 0.2).toFixed(2)}m`}
           </text>
         </g>
       </svg>

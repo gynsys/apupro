@@ -24,6 +24,15 @@ _STOPWORDS = {
 _DEMOLITION_TERMS = ("DEMOLICION", "REMOCION", "ROTURA", "DESINCORPORACION", "DESMONTE", "PICADO")
 _TRANSPORT_TERMS = ("CARGA A MANO", "CARGA CON", "TRANSPORTE", "ACARREO", "BOTE DE MATERIAL", "RETIRO DE ESCOMBRO")
 
+_ACTIVITY_GROUPS = (
+    (("ENCOFRADO", "FORMALETA"), ("ENCOFRADO", "FORMALETA", "DESENCOFRADO")),
+    (("EXCAVACION",), ("EXCAVACION", "EXCAVAR")),
+    (("ACERO", "CABILLA", "ESTRIBO", "ESTRIBOS", "REFUERZO METALICO"), ("ACERO", "CABILLA", "REFUERZO", "MALLA", "ARMADURA")),
+    (("CONCRETO", "HORMIGON"), ("CONCRETO", "HORMIGON")),
+    (("FRISO", "REVOQUE", "ENLUCIDO"), ("FRISO", "REVOQUE", "ENLUCIDO")),
+    (("PINTURA",), ("PINTURA", "ESMALTE", "CAUCHO")),
+)
+
 
 _STRUCTURAL_ELEMENTS = (
     "LOSA", "VIGA", "COLUMNA", "MURO", "PARED", "TECHO", "PISO", "ESCALERA",
@@ -155,11 +164,11 @@ def find_candidates(
     if len(description) >= 4:
         try:
             if getattr(ai_engine, "is_loaded", False):
-                raw_results = ai_engine.hybrid_search(db, description, limit=10)
+                raw_results = ai_engine.hybrid_search(db, description, limit=20)
             else:
                 # Sin embeddings cargados, la búsqueda léxica IDF evita el re-ranking
                 # técnico que puede desordenar candidatos correctos por palabras sueltas.
-                raw_results = ai_engine.lexical_search(db, description, limit=12)
+                raw_results = ai_engine.lexical_search(db, description, limit=20)
         except Exception as exc:
             logger.warning("Fallo la búsqueda híbrida para '%s': %s", description[:60], exc)
 
@@ -227,13 +236,21 @@ def find_candidates(
             if query_has_losa and cand_is_metal_only:
                 score -= 0.50
 
+            # Penalizar cuando la actividad principal solicitada no coincide (ej. Encofrado vs Cerca, Acero vs Encofrado)
+            cand_norm_upper = _normalize_header(row.Descri or "").upper()
+            for trigger_terms, accepted_terms in _ACTIVITY_GROUPS:
+                if _has_any(query_upper, trigger_terms) and not _has_any(cand_norm_upper, accepted_terms):
+                    score -= 0.45
+
             candidate_tokens = _tokenize(row.Descri or "")
             if query_tokens:
                 overlap = len(query_tokens & candidate_tokens) / len(query_tokens)
                 score += 0.12 * overlap
 
             if _unit_matches(unit, row.UniPar or ""):
-                score += 0.05
+                score += 0.08
+            elif unit and (row.UniPar or "").strip():
+                score -= 0.18
             if _is_coded(row.CovPar):
                 score += 0.02
 

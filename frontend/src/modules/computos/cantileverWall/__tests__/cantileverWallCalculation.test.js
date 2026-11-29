@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_CANTILEVER_INPUT,
   calculateCantileverWall,
+  predimensionCantileverWall,
 } from '../index.js';
 
 describe('calculadora avanzada de muro en cantilíver', () => {
@@ -9,8 +10,8 @@ describe('calculadora avanzada de muro en cantilíver', () => {
     const res = calculateCantileverWall(DEFAULT_CANTILEVER_INPUT);
 
     expect(res.rows.length).toBeGreaterThanOrEqual(12);
-    expect(res.geometry.totalStructureHeight).toBe(5.2); // 1.20 + 2.50 + 1.50
-    expect(res.geometry.footingWidth).toBe(2.05); // 0.60 + 0.35 + 1.10
+    expect(res.geometry.totalStructureHeight).toBe(4.85); // 0.85 + 2.50 + 1.50
+    expect(res.geometry.footingWidth).toBe(1.75); // 0.55 + 0.30 + 0.90
 
     // Zona 1
     expect(res.rows.some((r) => r.key === 'z1_excavation' && r.unit === 'M3')).toBe(true);
@@ -93,5 +94,35 @@ describe('calculadora avanzada de muro en cantilíver', () => {
     const excBase = base.rows.find((r) => r.key === 'z1_excavation').quantity;
     const excKey = withKey.rows.find((r) => r.key === 'z1_excavation').quantity;
     expect(excKey).toBeGreaterThan(excBase);
+  });
+
+  it('predimensiona zapata, pantalla, acero y dentellón según altura de empuje H2 y perfil de suelo', () => {
+    const low = predimensionCantileverWall(1.5, { soilType: 'granular' });
+    const high = predimensionCantileverWall(4.2, { soilType: 'high_push' });
+
+    const lowWidth = low.toeWidth + low.stemBaseThickness + low.heelWidth;
+    const highWidth = high.toeWidth + high.stemBaseThickness + high.heelWidth;
+
+    expect(highWidth).toBeGreaterThan(lowWidth);
+    expect(high.stemBaseThickness).toBeGreaterThan(low.stemBaseThickness);
+    expect(high.foundationThickness).toBeGreaterThan(low.foundationThickness);
+    expect(high.includeShearKey).toBe(true);
+    expect(high.stemRearDiameter).toBeGreaterThan(low.stemRearDiameter);
+  });
+
+  it('soporta pared de bloques de arcilla y anula Zona 3 si altura H3 es cero', () => {
+    const arcilla = calculateCantileverWall({
+      ...DEFAULT_CANTILEVER_INPUT,
+      topExtensionType: 'clay_block_wall',
+      topExtensionHeight: 1.5,
+    });
+    expect(arcilla.rows.some((r) => r.key === 'z3_masonry_wall' && r.description.includes('arcilla'))).toBe(true);
+
+    const zeroTop = calculateCantileverWall({
+      ...DEFAULT_CANTILEVER_INPUT,
+      topExtensionType: 'concrete_block_wall',
+      topExtensionHeight: 0,
+    });
+    expect(zeroTop.rows.some((r) => r.key.startsWith('z3_'))).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 /**
- * Constantes, catálogos de materiales y valores por defecto
- * para la Calculadora Avanzada de Muro en Cantilíver.
+ * Constantes, catálogos de materiales, perfiles geotécnicos de empuje
+ * y valores por defecto para la Calculadora Avanzada de Muro en Cantilíver.
  */
 import { BLOCK_TYPES } from '../templates/perimeterWall.js';
 
@@ -8,7 +8,7 @@ export const CANTILEVER_WALL_TEMPLATE = {
   id: 'muro_cantiliver',
   name: 'Muro en cantilíver',
   description:
-    'Muro de contención en voladizo con 3 alturas (excavación/zapata, pantalla de empuje y coronamiento superior en pared de bloques con machones o muro macizo).',
+    'Muro de contención en voladizo con predimensionado según empuje y 3 alturas (excavación/zapata, pantalla de empuje y pared perimetral con machones o muro macizo).',
 };
 
 export const CANTILEVER_BLOCK_TYPES = BLOCK_TYPES;
@@ -16,15 +16,40 @@ export const CANTILEVER_BLOCK_TYPES = BLOCK_TYPES;
 export const TOP_EXTENSION_MODES = {
   none: {
     id: 'none',
-    label: 'Sin remate superior (solo corona)',
+    label: 'Sin pared ni muro sobre la corona (H3 = 0)',
   },
-  perimeter_wall: {
-    id: 'perimeter_wall',
-    label: 'Pared perimetral de bloques + machones',
+  concrete_block_wall: {
+    id: 'concrete_block_wall',
+    label: 'Pared de bloques de concreto + machones',
+  },
+  clay_block_wall: {
+    id: 'clay_block_wall',
+    label: 'Pared de bloques de arcilla + machones',
   },
   solid_wall: {
     id: 'solid_wall',
-    label: 'Muro macizo superior (concreto)',
+    label: 'Muro macizo de concreto armado',
+  },
+};
+
+export const SOIL_PUSH_PROFILES = {
+  granular: {
+    id: 'granular',
+    label: 'Empuje bajo (suelo granular drenado)',
+    bhRatio: 0.55,
+    requireShearKeyFromH: 3.8,
+  },
+  normal: {
+    id: 'normal',
+    label: 'Empuje normal (suelo mixto estándar)',
+    bhRatio: 0.62,
+    requireShearKeyFromH: 3.2,
+  },
+  high_push: {
+    id: 'high_push',
+    label: 'Empuje alto (arcilla / sobrecarga vehicular)',
+    bhRatio: 0.72,
+    requireShearKeyFromH: 2.0,
   },
 };
 
@@ -39,25 +64,27 @@ export const REBAR_DIAMETER_OPTIONS = [
 ];
 
 export const DEFAULT_CANTILEVER_INPUT = {
-  // Longitud general del muro
+  // Longitud general y modo inteligente de predimensionado
   length: 20,
+  autoPredimension: true,
+  soilType: 'normal',
 
   // ALTURA 1: Zona de excavación y fundación (zapata)
-  excavationDepth: 1.2,
+  excavationDepth: 0.85,
   excavationOverwidth: 0.25,
-  foundationThickness: 0.45,
-  toeWidth: 0.6,
-  heelWidth: 1.1,
+  foundationThickness: 0.3,
+  toeWidth: 0.55,
+  heelWidth: 0.9,
   includeLeanConcrete: true,
   leanConcreteThickness: 0.05,
   includeShearKey: false,
-  shearKeyWidth: 0.35,
-  shearKeyDepth: 0.4,
+  shearKeyWidth: 0.3,
+  shearKeyDepth: 0.35,
   includeBackfill: true,
 
   // ALTURA 2: Zona que resiste empuje (pantalla)
   retainingHeight: 2.5,
-  stemBaseThickness: 0.35,
+  stemBaseThickness: 0.3,
   stemTopThickness: 0.25,
   includeWeepHoles: true,
   weepHoleSpacingX: 2.0,
@@ -80,10 +107,10 @@ export const DEFAULT_CANTILEVER_INPUT = {
   stemFrontSpacing: 0.2,
   stemHorizDiameter: 9.5,
   stemHorizSpacing: 0.2,
-  stemAnchorageLength: 0.5,
+  stemAnchorageLength: 0.55,
 
   // ALTURA 3: Zona superior desde la corona del muro hasta el borde final
-  topExtensionType: 'perimeter_wall', // 'none' | 'perimeter_wall' | 'solid_wall'
+  topExtensionType: 'concrete_block_wall', // 'none' | 'concrete_block_wall' | 'clay_block_wall' | 'solid_wall' (y 'perimeter_wall' legacy)
   topExtensionHeight: 1.5,
 
   // Configuración cuando Zona 3 = Pared perimetral de bloques + machones

@@ -8,17 +8,126 @@
 import {
   CANTILEVER_BLOCK_TYPES,
   DEFAULT_CANTILEVER_INPUT,
+  SOIL_PUSH_PROFILES,
 } from './cantileverWallConstants.js';
 
 const CHAPTER_NAME = 'MURO EN CANTILIVER';
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const round4 = (value) => Math.round((Number(value) || 0) * 10000) / 10000;
+const round5cm = (value) => Math.round((Number(value) || 0) * 20) / 20;
 const nonNeg = (value, fallback = 0) => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : fallback);
 const posOr = (value, fallback) => {
   const num = Number(value);
   return Number.isFinite(num) && num > 0 ? num : fallback;
 };
+
+export function isPerimeterBlockExtension(mode) {
+  return (
+    mode === 'concrete_block_wall' ||
+    mode === 'clay_block_wall' ||
+    mode === 'perimeter_wall'
+  );
+}
+
+/**
+ * Predimensionado estructural inteligente basado en la altura que resiste empuje (H2)
+ * y el perfil geotécnico seleccionado (suelo granular, normal o alto empuje/sobrecarga).
+ */
+export function predimensionCantileverWall(retainingHeight, options = {}) {
+  const h2 = Math.max(0.5, nonNeg(retainingHeight, 2.5));
+  const soil = SOIL_PUSH_PROFILES[options.soilType] || SOIL_PUSH_PROFILES.normal;
+  const topMode = options.topExtensionType || 'none';
+  const topHeight = topMode === 'none' ? 0 : nonNeg(options.topExtensionHeight, 0);
+
+  // Sobrecarga equivalente por pared/viento arriba (aprox 15% de H3)
+  const hEff = h2 + Math.min(0.45, topHeight * 0.15);
+
+  const foundationThickness = Math.max(0.3, round5cm(hEff / 8.5));
+  const totalWallH = hEff + foundationThickness;
+  const footingWidth = Math.max(1.0, round5cm(totalWallH * soil.bhRatio));
+
+  const stemBaseThickness = Math.max(0.25, round5cm(totalWallH / 10));
+  let minCrown = 0.2;
+  if (isPerimeterBlockExtension(topMode)) {
+    const blk = CANTILEVER_BLOCK_TYPES[options.blockType] || CANTILEVER_BLOCK_TYPES.concreto_15;
+    minCrown = Math.max(0.2, blk.thickness);
+  } else if (topMode === 'solid_wall') {
+    minCrown = Math.max(0.2, nonNeg(options.solidWallThickness, 0.2));
+  }
+  const stemTopThickness = Math.max(
+    minCrown,
+    Math.min(stemBaseThickness, round5cm(Math.max(minCrown, stemBaseThickness * 0.75)))
+  );
+
+  const toeWidth = Math.max(0.35, round5cm(footingWidth * 0.3));
+  const heelWidth = Math.max(0.45, round5cm(footingWidth - toeWidth - stemBaseThickness));
+  const excavationDepth = Math.max(0.8, round5cm(foundationThickness + 0.55));
+  const includeShearKey = h2 >= soil.requireShearKeyFromH;
+  const shearKeyWidth = Math.max(0.3, stemBaseThickness);
+  const shearKeyDepth = Math.max(0.35, foundationThickness);
+
+  let rebarPreset;
+  if (h2 <= 1.8) {
+    rebarPreset = {
+      footingMainDiameter: 12.7,
+      footingMainSpacing: 0.2,
+      footingDoubleMesh: soil.id === 'high_push',
+      footingDistDiameter: 9.5,
+      footingDistSpacing: 0.2,
+      stemRearDiameter: 12.7,
+      stemRearSpacing: 0.2,
+      stemFrontDiameter: 9.5,
+      stemFrontSpacing: 0.2,
+      stemHorizDiameter: 9.5,
+      stemHorizSpacing: 0.2,
+      stemAnchorageLength: 0.45,
+    };
+  } else if (h2 <= 3.5) {
+    rebarPreset = {
+      footingMainDiameter: 12.7,
+      footingMainSpacing: 0.15,
+      footingDoubleMesh: true,
+      footingDistDiameter: 9.5,
+      footingDistSpacing: 0.2,
+      stemRearDiameter: soil.id === 'high_push' ? 19.1 : 15.9,
+      stemRearSpacing: 0.15,
+      stemFrontDiameter: 12.7,
+      stemFrontSpacing: 0.2,
+      stemHorizDiameter: 9.5,
+      stemHorizSpacing: 0.2,
+      stemAnchorageLength: 0.55,
+    };
+  } else {
+    rebarPreset = {
+      footingMainDiameter: 15.9,
+      footingMainSpacing: 0.15,
+      footingDoubleMesh: true,
+      footingDistDiameter: 12.7,
+      footingDistSpacing: 0.2,
+      stemRearDiameter: 19.1,
+      stemRearSpacing: h2 > 4.5 ? 0.12 : 0.15,
+      stemFrontDiameter: 12.7,
+      stemFrontSpacing: 0.15,
+      stemHorizDiameter: 9.5,
+      stemHorizSpacing: 0.2,
+      stemAnchorageLength: 0.7,
+    };
+  }
+
+  return {
+    excavationDepth,
+    foundationThickness,
+    toeWidth,
+    heelWidth,
+    stemBaseThickness,
+    stemTopThickness,
+    includeShearKey,
+    shearKeyWidth,
+    shearKeyDepth,
+    ...rebarPreset,
+  };
+}
 
 // Peso lineal teórico de cabilla: kg/m = diámetro(mm)² / 162
 export const rebarKgPerM = (diameterMm) => round4((nonNeg(diameterMm) ** 2) / 162);
@@ -132,7 +241,7 @@ function buildZone1Foundation(data, geom) {
         key: 'z1_excavation',
         subzone,
         description: 'Excavación en zanja para fundación de muro de contención',
-        searchHint: 'Excavacion en zanjas para fundaciones',
+        searchHint: 'Excavacion tierra fundaciones',
         unit: 'M3',
         quantity: excTotal,
         formula:
@@ -164,7 +273,7 @@ function buildZone1Foundation(data, geom) {
         key: 'z1_lean_concrete',
         subzone,
         description: 'Concreto pobre / base de nivelación para asiento de zapata',
-        searchHint: 'Concreto pobre nivelacion fundacion',
+        searchHint: 'Concreto pobre',
         unit: 'M3',
         quantity: leanVol,
         formula: `${round2(length)} × ${round2(leanWidth)} × ${round2(leanThick)}`,
@@ -214,7 +323,7 @@ function buildZone1Foundation(data, geom) {
         key: 'z1_footing_concrete',
         subzone,
         description: 'Concreto armado en zapata corrida de muro en cantilíver',
-        searchHint: 'Concreto en zapatas de fundaciones muros',
+        searchHint: 'Concreto acabado corriente fundaciones',
         unit: 'M3',
         quantity: totalFootingConcrete,
         formula: `${round2(length)} × ${round2(footingWidth)} × ${round2(fThick)}${shearVol > 0 ? ' + dentellón' : ''}`,
@@ -230,7 +339,7 @@ function buildZone1Foundation(data, geom) {
         key: 'z1_footing_formwork',
         subzone,
         description: 'Encofrado de madera recto para zapata de muro',
-        searchHint: 'Encofrado de madera recto para fundaciones',
+        searchHint: 'Encofrado fundaciones',
         unit: 'M2',
         quantity: totalFormwork,
         formula: `2×(${round2(length)}+${round2(footingWidth)}) × ${round2(fThick)}`,
@@ -277,7 +386,7 @@ function buildZone1Foundation(data, geom) {
         key: 'z1_footing_rebar',
         subzone,
         description: `Acero de refuerzo en zapata (${data.footingDoubleMesh ? 'doble malla' : 'malla simple'})`,
-        searchHint: 'Acero de refuerzo en fundaciones cabillas',
+        searchHint: 'Acero fundaciones',
         unit: 'KG',
         quantity: totalFootingSteel,
         formula: `Transversal Ø${mainDiam}mm (${round2(mainKg)} kg) + Long. Ø${distDiam}mm (${round2(distKg)} kg)`,
@@ -360,7 +469,7 @@ function buildZone1Foundation(data, geom) {
           key: 'z1_backfill',
           subzone,
           description: 'Relleno y compactación en trasdós y puntera del muro',
-          searchHint: 'Compactacion rellenos con apisonadores de percusion',
+          searchHint: 'Compactacion relleno',
           unit: 'M3',
           quantity: totalBackfill,
           formula: `Puntera ${round2(toeBackfillVol)} m³ + Trasdós ${round2(heelBackfillVol)} m³`,
@@ -405,7 +514,7 @@ function buildZone2RetainingStem(data, geom) {
       key: 'z2_stem_concrete',
       subzone,
       description: 'Concreto armado en pantalla de muro de contención en cantilíver',
-      searchHint: 'Concreto en muros de sostenimiento',
+      searchHint: 'Concreto muros sostenimiento',
       unit: 'M3',
       quantity: stemConcrete,
       formula: `${round2(length)} × ((${round2(stemBaseThickness)}+${round2(stemTopThickness)})/2) × ${round2(retainingHeight)}`,
@@ -439,7 +548,7 @@ function buildZone2RetainingStem(data, geom) {
       key: 'z2_stem_formwork',
       subzone,
       description: 'Encofrado recto a dos caras para pantalla de muro de contención',
-      searchHint: 'Encofrado de madera recto en muros',
+      searchHint: 'Encofrado muros',
       unit: 'M2',
       quantity: totalStemFormwork,
       formula: `Cara vertical + Cara inclinada (${round2(slopedFaceH)} m) + Tapas extremas`,
@@ -496,7 +605,7 @@ function buildZone2RetainingStem(data, geom) {
         key: 'z2_stem_rebar',
         subzone,
         description: 'Acero de refuerzo en pantalla de muro en cantilíver (ambas caras)',
-        searchHint: 'Acero de refuerzo en muros de sostenimiento',
+        searchHint: 'Acero muros',
         unit: 'KG',
         quantity: totalStemSteel,
         formula: `Trasdós Ø${rearDiam}mm + Intradós Ø${frontDiam}mm + Horiz. Ø${horizDiam}mm`,
@@ -668,7 +777,7 @@ function buildTopSecurityAndFinishes(data, length, netArea, subzone) {
         key: 'z3_friso',
         subzone,
         description: `Revestimiento / friso liso en coronamiento (${frisoSides} cara${frisoSides > 1 ? 's' : ''})`,
-        searchHint: 'Friso acabado liso paredes',
+        searchHint: 'Friso liso',
         unit: 'M2',
         quantity: frisoArea,
         formula: `${round2(netArea)} m² × ${frisoSides}`,
@@ -694,7 +803,7 @@ function buildTopSecurityAndFinishes(data, length, netArea, subzone) {
         key: 'z3_paint',
         subzone,
         description: 'Pintura de caucho exterior en coronamiento sobre muro',
-        searchHint: 'Pintura de caucho exterior paredes',
+        searchHint: 'Pintura caucho exterior',
         unit: 'M2',
         quantity: paintArea,
         formula: `${round2(netArea)} m² × ${sides}`,
@@ -718,7 +827,7 @@ function buildTopSecurityAndFinishes(data, length, netArea, subzone) {
         key: 'z3_concertina',
         subzone,
         description: 'Suministro e instalación de concertina galvanizada de seguridad',
-        searchHint: 'Concertina galvanizada seguridad',
+        searchHint: 'Concertina',
         unit: 'ML',
         quantity: length,
         formula: `Longitud del muro = ${round2(length)} m`,
@@ -789,9 +898,15 @@ function buildZone3TopExtension(data, geom) {
   const winArea = winCount * nonNeg(data.windowWidth) * Math.min(topH, nonNeg(data.windowHeight));
   const openingsArea = gateArea + winArea;
 
-  if (mode === 'perimeter_wall') {
+  if (isPerimeterBlockExtension(mode)) {
     const subzone = 'ZONA 3 · PARED PERIMETRAL CON MACHONES SOBRE CORONA';
-    const block = CANTILEVER_BLOCK_TYPES[data.blockType] || CANTILEVER_BLOCK_TYPES.concreto_15;
+    const resolvedBlockKey =
+      mode === 'clay_block_wall' && !String(data.blockType || '').startsWith('arcilla_')
+        ? 'arcilla_15'
+        : mode === 'concrete_block_wall' && !String(data.blockType || '').startsWith('concreto_')
+          ? 'concreto_15'
+          : data.blockType;
+    const block = CANTILEVER_BLOCK_TYPES[resolvedBlockKey] || CANTILEVER_BLOCK_TYPES.concreto_15;
     const joint = posOr(data.joint, 0.015);
     const beamH = data.includeTopBeam ? nonNeg(data.topBeamHeight, 0.2) : 0;
     const beamW = data.includeTopBeam ? Math.max(block.thickness, nonNeg(data.topBeamWidth, block.thickness)) : 0;
@@ -811,7 +926,7 @@ function buildZone3TopExtension(data, geom) {
           key: 'z3_machones_concrete',
           subzone,
           description: `Concreto armado en machones sobre corona (c/${round2(machonSpacing)} m, ${machonCount} und)`,
-          searchHint: 'Concreto machones vigas corona pared',
+          searchHint: 'Concreto columnas machones',
           unit: 'M3',
           quantity: machonConcrete,
           formula: `${machonCount} machones × ${round2(machonW)} × ${round2(machonD)} × ${round2(wallNetHeight)}`,
@@ -834,7 +949,7 @@ function buildZone3TopExtension(data, geom) {
           key: 'z3_machones_formwork',
           subzone,
           description: 'Encofrado de machones en pared perimetral sobre muro',
-          searchHint: 'Encofrado madera machones columnas',
+          searchHint: 'Encofrado machones',
           unit: 'M2',
           quantity: machonFormwork,
           formula: `${machonCount} × 2 × (${round2(machonW)} + ${round2(machonD)}) × ${round2(wallNetHeight)}`,
@@ -868,7 +983,7 @@ function buildZone3TopExtension(data, geom) {
             key: 'z3_machones_rebar',
             subzone,
             description: 'Acero de refuerzo en machones (incluye anclaje en corona)',
-            searchHint: 'Acero de refuerzo machones columnas',
+            searchHint: 'Acero fundaciones',
             unit: 'KG',
             quantity: vertKg + stKg,
             formula: `${machonCount} machones · Vert Ø${barDiam}mm + Estribos Ø${stDiam}mm`,
@@ -1000,7 +1115,9 @@ function buildZone3TopExtension(data, geom) {
         key: 'z3_masonry_wall',
         subzone,
         description: `Pared de ${block.label} sobre muro en cantilíver`,
-        searchHint: `Pared de ${block.label}`,
+        searchHint: resolvedBlockKey.startsWith('arcilla_')
+          ? 'Paredes bloques arcilla acabado corriente'
+          : 'Construccion paredes bloques huecos concreto',
         unit: 'M2',
         quantity: netWallArea,
         formula: `Área bruta ${round2(grossWallArea)} − machones ${round2(machonesOverlapArea)} − huecos ${round2(openingsArea)}`,
@@ -1290,6 +1407,23 @@ export function calculateCantileverWall(input = {}) {
     machonCount: zone3.stats.machonCount,
   };
 
+  const totalHCalc = Math.max(0.5, retainingHeight + nonNeg(data.foundationThickness));
+  const bhRatio = round2(footingWidth / totalHCalc);
+  const warnings = [];
+  if (bhRatio < 0.45) {
+    warnings.push(
+      `Relación zapata/altura (B/H = ${bhRatio}) por debajo de 0.45: evalúa ampliar talón/puntera o activar predimensionado.`
+    );
+  }
+  if (isPerimeterBlockExtension(data.topExtensionType) && topExtensionHeight > 0) {
+    const blk = CANTILEVER_BLOCK_TYPES[data.blockType] || CANTILEVER_BLOCK_TYPES.concreto_15;
+    if (stemTopThickness < blk.thickness) {
+      warnings.push(
+        `La corona de la pantalla (${stemTopThickness.toFixed(2)} m) es menor que el espesor del bloque (${blk.thickness.toFixed(2)} m).`
+      );
+    }
+  }
+
   return {
     rows,
     geometry: {
@@ -1297,5 +1431,10 @@ export function calculateCantileverWall(input = {}) {
       ...zone3.stats,
     },
     totals,
+    diagnostics: {
+      bhRatio,
+      stemBaseRatio: round2(stemBaseThickness / totalHCalc),
+      warnings,
+    },
   };
 }
