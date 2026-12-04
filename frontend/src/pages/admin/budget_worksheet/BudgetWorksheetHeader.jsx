@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Settings, Printer, RefreshCw, Database, ChevronDown, Activity } from 'lucide-react';
+import { SiteConfigContext } from '../../../App';
 import { useDatabaseContext } from '../../../contexts/DatabaseContext';
 
 export default function BudgetWorksheetHeader({
@@ -15,7 +16,10 @@ export default function BudgetWorksheetHeader({
 }) {
   const navigate = useNavigate();
   const [headerDbDropdownOpen, setHeaderDbDropdownOpen] = useState(false);
+  const { config } = useContext(SiteConfigContext) || {};
   const { activeDatabase, setActiveDatabase, databases } = useDatabaseContext();
+  const showControlObraButton =
+    (config?.showControlObraButton ?? window.ARKO_SITE_CONFIG?.showControlObraButton) !== false;
 
   const headerPortalTarget = document.getElementById('header-actions-portal');
   const itemsCount = (budget.items || []).filter(item => !item.is_chapter).length;
@@ -64,7 +68,7 @@ export default function BudgetWorksheetHeader({
           >
             <Printer size={17} />
           </button>
-          {onOpenControlObra && (
+          {onOpenControlObra && showControlObraButton && (
             <button
               onClick={onOpenControlObra}
               className="p-1.5 bg-white border border-blue-400 hover:border-blue-600 hover:bg-blue-50 text-blue-700 rounded transition-all duration-200 cursor-pointer shadow-xs"
@@ -132,7 +136,7 @@ export default function BudgetWorksheetHeader({
             <span className="hidden sm:inline">{syncing ? 'Actualizando...' : 'Actualizar Precios'}</span>
           </button>
 
-          {onOpenControlObra && (
+          {onOpenControlObra && showControlObraButton && (
             <button
               type="button"
               onClick={onOpenControlObra}

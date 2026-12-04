@@ -696,6 +696,7 @@ DEFAULT_SITE_CONFIG = {
     "logoUrl": "/images/logo.png",
     "primaryColor": "#0a4275",
     "secondaryColor": "#27ae60",
+    "showControlObraButton": True,
     "branding": {
         "primaryColor": "#0a4275",
         "secondaryColor": "#27ae60"

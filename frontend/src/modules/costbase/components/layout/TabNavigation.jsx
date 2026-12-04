@@ -22,6 +22,7 @@ const TabNavigation = ({
   onTabChange,
   config,
   onToggleGlobalCoded,
+  onToggleControlObraButton,
   onlyCoded,
   onToggleOnlyCoded,
   onToggleCategory,
@@ -192,6 +193,7 @@ const TabNavigation = ({
         onClose={() => setIsUtilitiesOpen(false)}
         config={config}
         onToggleGlobalCoded={onToggleGlobalCoded}
+        onToggleControlObraButton={onToggleControlObraButton}
         onlyCoded={onlyCoded}
         onToggleOnlyCoded={onToggleOnlyCoded}
         onToggleCategory={onToggleCategory}

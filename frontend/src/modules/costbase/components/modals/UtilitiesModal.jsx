@@ -40,6 +40,7 @@ export default function UtilitiesModal({
   onClose,
   config = {},
   onToggleGlobalCoded,
+  onToggleControlObraButton,
   onlyCoded = false,
   onToggleOnlyCoded,
   onToggleCategory,
@@ -473,6 +474,40 @@ export default function UtilitiesModal({
               <div>
                 <CategoryManager config={config} onToggleCategory={onToggleCategory} />
               </div>
+            </div>
+
+            {/* Switch visibilidad botón Control de Obra */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+              <div>
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-blue-600" />
+                  Botón &ldquo;Control de Obra&rdquo; en Presupuesto
+                </span>
+                <span className="text-[11px] text-slate-500 block mt-0.5">
+                  {config?.showControlObraButton !== false
+                    ? 'Visible: los usuarios ven el botón Control de Obra en la barra superior del presupuesto'
+                    : 'Oculto: el botón Control de Obra no se muestra en la barra superior del presupuesto'}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={config?.showControlObraButton !== false}
+                aria-label="Mostrar u ocultar botón Control de Obra"
+                onClick={() =>
+                  onToggleControlObraButton &&
+                  onToggleControlObraButton(config?.showControlObraButton === false)
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                  config?.showControlObraButton !== false ? 'bg-blue-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                    config?.showControlObraButton !== false ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
             </div>
           </div>
 

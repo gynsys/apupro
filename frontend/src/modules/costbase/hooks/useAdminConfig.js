@@ -12,8 +12,8 @@ const updateAdminConfig = async (config) => {
 export const useAdminConfig = () => {
   const { config, setConfig } = useContext(SiteConfigContext);
 
-  const toggleGlobalCoded = useCallback(async (isChecked) => {
-    const newConfig = { ...config, forceOnlyCodedMaster: isChecked };
+  const updateConfigFields = useCallback(async (patch, successMessage) => {
+    const newConfig = { ...config, ...patch };
     try {
       const result = await updateAdminConfig(newConfig);
       const updatedConfig = result.config || newConfig;
@@ -21,13 +21,29 @@ export const useAdminConfig = () => {
       if (window.ARKO_SITE_CONFIG) {
         window.ARKO_SITE_CONFIG = updatedConfig;
       }
-      toast.success(isChecked ? "Filtro publico ACTIVADO" : "Filtro publico DESACTIVADO (El publico vera basura)");
+      if (successMessage) {
+        toast.success(successMessage);
+      }
       return updatedConfig;
     } catch (err) {
       toast.error("Error al actualizar la configuracion publica");
       throw err;
     }
   }, [config, setConfig]);
+
+  const toggleGlobalCoded = useCallback(async (isChecked) => {
+    return updateConfigFields(
+      { forceOnlyCodedMaster: isChecked },
+      isChecked ? "Filtro publico ACTIVADO" : "Filtro publico DESACTIVADO (El publico vera basura)"
+    );
+  }, [updateConfigFields]);
+
+  const toggleControlObraButton = useCallback(async (isVisible) => {
+    return updateConfigFields(
+      { showControlObraButton: Boolean(isVisible) },
+      isVisible ? 'Botón "Control de Obra" VISIBLE' : 'Botón "Control de Obra" OCULTO'
+    );
+  }, [updateConfigFields]);
 
   const toggleCategory = useCallback(async (code, isVisible) => {
     const hiddenCategories = config?.hiddenCategories || [];
@@ -41,25 +57,16 @@ export const useAdminConfig = () => {
       }
     }
 
-    const newConfig = { ...config, hiddenCategories: newHidden };
-    try {
-      const result = await updateAdminConfig(newConfig);
-      const updatedConfig = result.config || newConfig;
-      setConfig(updatedConfig);
-      if (window.ARKO_SITE_CONFIG) {
-        window.ARKO_SITE_CONFIG = updatedConfig;
-      }
-      toast.success(`Categoria ${code} ${isVisible ? 'ACTIVADA' : 'OCULTADA'} en el Buscador Publico`);
-      return updatedConfig;
-    } catch (err) {
-      toast.error("Error al actualizar la configuracion de categorias");
-      throw err;
-    }
-  }, [config, setConfig]);
+    return updateConfigFields(
+      { hiddenCategories: newHidden },
+      `Categoria ${code} ${isVisible ? 'ACTIVADA' : 'OCULTADA'} en el Buscador Publico`
+    );
+  }, [config, updateConfigFields]);
 
   return {
     config,
     toggleGlobalCoded,
+    toggleControlObraButton,
     toggleCategory,
   };
 };
