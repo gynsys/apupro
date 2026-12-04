@@ -4,8 +4,15 @@ import { SiteConfigContext } from '../../../App';
 import { apiPut } from '../../../lib/apiHelper';
 
 const updateAdminConfig = async (config) => {
-  const response = await apiPut('/admin/config', config);
-  if (!response.ok) throw new Error('Failed to update config');
+  const response = await apiPut('/arko/admin/config', config);
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => ({}));
+    const msg =
+      response.status === 401 || response.status === 403
+        ? 'Sesión expirada o sin permisos de administrador. Inicia sesión nuevamente.'
+        : (errBody?.detail || `Failed to update config (${response.status})`);
+    throw new Error(msg);
+  }
   return response.json();
 };
 
@@ -18,16 +25,14 @@ export const useAdminConfig = () => {
       const result = await updateAdminConfig(newConfig);
       const updatedConfig = result.config || newConfig;
       setConfig(updatedConfig);
-      if (window.ARKO_SITE_CONFIG) {
-        window.ARKO_SITE_CONFIG = updatedConfig;
-      }
+      window.ARKO_SITE_CONFIG = updatedConfig;
       if (successMessage) {
         toast.success(successMessage);
       }
       return updatedConfig;
     } catch (err) {
-      toast.error("Error al actualizar la configuracion publica");
-      throw err;
+      toast.error(err?.message || "Error al actualizar la configuracion publica");
+      return null;
     }
   }, [config, setConfig]);
 

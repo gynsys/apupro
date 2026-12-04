@@ -103,7 +103,7 @@ const AdminDatabasePage = () => {
   const toggleGlobalCoded = async (isChecked) => {
     try {
       const newConfig = { ...config, forceOnlyCodedMaster: isChecked };
-      const response = await apiPut('/admin/config', newConfig);
+      const response = await apiPut('/arko/admin/config', newConfig);
       if (response.ok) {
         const result = await response.json();
         const updatedConfig = result.config || newConfig;
@@ -124,30 +124,20 @@ const AdminDatabasePage = () => {
     try {
       const parsedLimit = parseInt(newLimit, 10);
       if (isNaN(parsedLimit) || parsedLimit < 1) return;
-      
+
       const newConfig = { ...config, max_user_databases: parsedLimit };
-      // Optimistic
       if (siteConfig?.setConfig) siteConfig.setConfig(newConfig);
-      
-      const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
-      const response = await fetch(`${API_URL}/arko/admin/config`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(newConfig)
-      });
-      
+
+      const response = await apiPut('/arko/admin/config', newConfig);
       if (response.ok) {
         const result = await response.json();
         const updatedConfig = result.config || newConfig;
         if (siteConfig?.setConfig) siteConfig.setConfig(updatedConfig);
-        if (window.ARKO_SITE_CONFIG) window.ARKO_SITE_CONFIG = updatedConfig;
+        window.ARKO_SITE_CONFIG = updatedConfig;
         toast.success(`Límite actualizado a ${parsedLimit}`);
       } else {
         if (siteConfig?.setConfig) siteConfig.setConfig(config);
-        toast.error("Error al actualizar límite");
+        toast.error(response.status === 401 ? "Sesión expirada. Inicia sesión nuevamente." : "Error al actualizar límite");
       }
     } catch (err) {
       if (siteConfig?.setConfig) siteConfig.setConfig(config);
@@ -159,7 +149,7 @@ const AdminDatabasePage = () => {
     try {
       const hiddenCategories = config?.hiddenCategories || [];
       let newHidden;
-      
+
       if (isVisible) {
         newHidden = hiddenCategories.filter(c => c !== code);
       } else {
@@ -168,35 +158,22 @@ const AdminDatabasePage = () => {
 
       const newConfig = { ...config, hiddenCategories: newHidden };
 
-      // Optimistic UI update
       if (siteConfig?.setConfig) {
         siteConfig.setConfig(newConfig);
       }
 
-      const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
-      const response = await fetch(`${API_URL}/arko/admin/config`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(newConfig)
-      });
-      
+      const response = await apiPut('/arko/admin/config', newConfig);
       if (response.ok) {
         const result = await response.json();
         const updatedConfig = result.config || newConfig;
         if (siteConfig?.setConfig) {
           siteConfig.setConfig(updatedConfig);
         }
-        if (window.ARKO_SITE_CONFIG) {
-          window.ARKO_SITE_CONFIG = updatedConfig;
-        }
+        window.ARKO_SITE_CONFIG = updatedConfig;
         toast.success(`Categoria ${code} ${isVisible ? 'ACTIVADA' : 'OCULTADA'}`);
       } else {
-        // Revert on failure
         if (siteConfig?.setConfig) siteConfig.setConfig(config);
-        toast.error("Error al actualizar categorias en servidor");
+        toast.error(response.status === 401 ? "Sesión expirada. Inicia sesión nuevamente." : "Error al actualizar categorias en servidor");
       }
     } catch (err) {
       if (siteConfig?.setConfig) siteConfig.setConfig(config);
