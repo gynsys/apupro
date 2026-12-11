@@ -1,0 +1,217 @@
+import React from "react";
+import { Composition, Folder } from "remotion";
+import { KostosReel } from "./KostosReel";
+import { KostosPresentacion } from "./KostosPresentacion";
+import { SceneHook } from "./scenes/SceneHook";
+import { SceneBrand } from "./scenes/SceneBrand";
+import { SceneAIGenerator } from "./scenes/SceneAIGenerator";
+import { SceneControlObra } from "./scenes/SceneControlObra";
+import { SceneCTA } from "./scenes/SceneCTA";
+import { SceneV2Intro } from "./scenes-v2/SceneV2Intro";
+import { SceneV2Database } from "./scenes-v2/SceneV2Database";
+import { SceneV2Chapters } from "./scenes-v2/SceneV2Chapters";
+import { SceneV2AIUncoded } from "./scenes-v2/SceneV2AIUncoded";
+import { SceneV2Outro } from "./scenes-v2/SceneV2Outro";
+
+export const RemotionRoot: React.FC = () => {
+  return (
+    <>
+      <Folder name="Kostos360">
+        <Composition
+          id="Kostos360-Presentacion-9x16"
+          component={KostosPresentacion}
+          durationInFrames={900}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            introHeadline: "Nace una nueva forma de generar presupuestos y APUs",
+            introSubtext: "Más rápida, precisa e inteligente.",
+            dbBadge: "CATÁLOGO MAESTRO COVENIN",
+            dbHeadline: "La base de datos más completa de la industria",
+            dbFooter: "Estructuradas, actualizadas y listas en la nube.",
+            chaptersBadge: "CAPÍTULOS ESPECIALIZADOS",
+            chaptersHeadline: "Todas tus especialidades en un solo lugar",
+            aiBadge: "¿PARTIDA FUERA DE CATÁLOGO?",
+            aiHeadline: "Generación de APUs no codificados",
+            aiSubtitle: "Con modelos de IA entrenados para construcción.",
+            outroCta: "PRUÉBALO GRATIS HOY",
+            outroDomain: "kostos360.com",
+            outroFootnote: "16.859 partidas + IA en la nube",
+            musicVolume: 0.65,
+          }}
+        />
+        <Composition
+          id="Kostos360-Reel-9x16"
+          component={KostosReel}
+          durationInFrames={900}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            hookBadge: "INGENIEROS Y CONTRATISTAS",
+            hookHeadline: "¿Sigues armando APUs a mano?",
+            hookPunchline: "Hay una forma 10x más rápida.",
+            brandHeadline: "Presupuestos de Obra con IA",
+            brandSubtitle: "Normativa COVENIN 100% en la nube",
+            aiPill: "MOTOR IA v2.0 · CERO ALUCINACIONES",
+            aiHeadline: "Describe la partida. Listo.",
+            aiImportBanner:
+              "También sube tu PDF, Excel o foto y crea el presupuesto completo.",
+            controlPill: "CONTROL DE OBRA EN TIEMPO REAL",
+            controlHeadline: "Domina cada metro ejecutado",
+            ctaHeadline: "Empieza hoy sin costo",
+            ctaButton: "PRUÉBALO GRATIS EN",
+            ctaDomain: "kostos360.com",
+            ctaFootnote: "Sin tarjeta de crédito · En PC y móvil",
+            musicVolume: 0.65,
+          }}
+        />
+      </Folder>
+
+      <Folder name="Escenas-Presentacion">
+        <Composition
+          id="Presentacion-01-Intro"
+          component={SceneV2Intro}
+          durationInFrames={225}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            headline: "Nace una nueva forma de generar presupuestos y APUs",
+            subtext: "Más rápida, precisa e inteligente.",
+            style: { backgroundColor: "#ffffff" },
+          }}
+        />
+        <Composition
+          id="Presentacion-02-Database"
+          component={SceneV2Database}
+          durationInFrames={177}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            badgeText: "CATÁLOGO MAESTRO COVENIN",
+            headline: "La base de datos más completa de la industria",
+            footerText: "Estructuradas, actualizadas y listas en la nube.",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Presentacion-03-Chapters"
+          component={SceneV2Chapters}
+          durationInFrames={237}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            badgeText: "CAPÍTULOS ESPECIALIZADOS",
+            headline: "Todas tus especialidades en un solo lugar",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Presentacion-04-AI-Uncoded"
+          component={SceneV2AIUncoded}
+          durationInFrames={192}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            badgeText: "¿PARTIDA FUERA DE CATÁLOGO?",
+            headline: "Generación de APUs no codificados",
+            subtitle: "Con modelos de IA entrenados para construcción.",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Presentacion-05-Outro"
+          component={SceneV2Outro}
+          durationInFrames={117}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            ctaLabel: "PRUÉBALO GRATIS HOY",
+            domainText: "kostos360.com",
+            footnote: "16.859 partidas + IA en la nube",
+            style: { backgroundColor: "#ffffff" },
+          }}
+        />
+      </Folder>
+
+      <Folder name="Escenas">
+        <Composition
+          id="Scene-01-Hook"
+          component={SceneHook}
+          durationInFrames={147}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            badgeText: "INGENIEROS Y CONTRATISTAS",
+            headline: "¿Sigues armando APUs a mano?",
+            punchline: "Hay una forma 10x más rápida.",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Scene-02-Brand"
+          component={SceneBrand}
+          durationInFrames={162}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            headline: "Presupuestos de Obra con IA",
+            subtitle: "Normativa COVENIN 100% en la nube",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Scene-03-AI-Generator"
+          component={SceneAIGenerator}
+          durationInFrames={252}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            pillText: "MOTOR IA v2.0 · CERO ALUCINACIONES",
+            headline: "Describe la partida. Listo.",
+            importText:
+              "También sube tu PDF, Excel o foto y crea el presupuesto completo.",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Scene-04-Control-Obra"
+          component={SceneControlObra}
+          durationInFrames={207}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            pillText: "CONTROL DE OBRA EN TIEMPO REAL",
+            headline: "Domina cada metro ejecutado",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Scene-05-CTA"
+          component={SceneCTA}
+          durationInFrames={180}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            headline: "Empieza hoy sin costo",
+            ctaLabel: "PRUÉBALO GRATIS EN",
+            domainText: "kostos360.com",
+            footnote: "Sin tarjeta de crédito · En PC y móvil",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+      </Folder>
+    </>
+  );
+};

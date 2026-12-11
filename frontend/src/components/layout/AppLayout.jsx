@@ -109,6 +109,11 @@ export default function AppLayout() {
                 to={href}
                 onClick={(e) => {
                   setSidebarOpen(false);
+                  if (!isAuthenticated) {
+                    e.preventDefault();
+                    openAuthModal('login');
+                    return;
+                  }
                   e.preventDefault();
                   navigate(href);
                 }}
