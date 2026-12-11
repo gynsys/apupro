@@ -143,7 +143,7 @@ const Cost360SearchBar = ({
               <button
                 type="button"
                 onClick={() => setCategoriesOpen(false)}
-                className="px-3 py-1.5 bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-xs rounded-xl shadow-xs active:scale-95 transition-all flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-3 py-1.5 bg-[#4150E7] hover:bg-[#3440C4] text-white font-bold text-xs rounded-xl shadow-xs active:scale-95 transition-all flex items-center gap-1 cursor-pointer shrink-0"
                 title="Recoger filtros y explorar listado de partidas"
               >
                 <ChevronUp size={14} />
@@ -271,7 +271,7 @@ const Cost360SearchBar = ({
                 <button
                   type="button"
                   onClick={() => setCategoriesOpen(false)}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 sm:flex-none px-4 py-2 bg-[#4150E7] hover:bg-[#3440C4] text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Recoger selectores para dejar espacio al listado de partidas"
                 >
                   <ChevronUp size={16} />
