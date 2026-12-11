@@ -134,7 +134,7 @@ const Cost360SearchBar = ({
         {categoriesOpen && (
           <div className="p-3 border-t border-slate-200 bg-slate-50/90 flex flex-col gap-2.5 max-h-[48vh] sm:max-h-none overflow-y-auto overscroll-contain animate-in fade-in duration-150">
             {/* Barra superior de acción rápida para ver partidas inmediatamente en mobile */}
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div className="sm:hidden flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
               <span className="text-[11px] font-bold text-amber-950 truncate">
                 {hasCategoryFilter ? categorySummary : 'Selecciona una categoría COVENIN'}
               </span>
@@ -254,7 +254,7 @@ const Cost360SearchBar = ({
             </div>
 
             {/* Barra inferior de confirmación y recoger para ganar espacio */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/90">
+            <div className="sm:hidden flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/90">
               <div className="text-[11px] text-slate-600 font-medium truncate">
                 {hasCategoryFilter ? (
                   <span className="text-amber-950 font-bold truncate">
