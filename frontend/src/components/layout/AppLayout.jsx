@@ -20,9 +20,9 @@ import HelpDrawer from '../help/HelpDrawer';
 import { OfflineStatusBanner } from '../../modules/offline';
 
 const NAV_ITEMS = [
-  { name: 'Presupuestos', href: '/budgets',           Icon: FileText },
+  { name: 'Presupuestos', href: '/budgets',           Icon: FileText, free: true },
   { name: 'Revisor de Presupuestos', href: '/budget-review', Icon: ShieldAlert },
-  { name: 'Visor Bases de Datos', href: '/catalogo',   altHrefs: ['/costbase', '/cost360'], Icon: Database, exact: true  },
+  { name: 'Visor Bases de Datos', href: '/catalogo',   altHrefs: ['/costbase', '/cost360'], Icon: Database, exact: true, free: true },
   { name: 'Gestion Bases de Datos', href: '/catalogo/databases', altHrefs: ['/costbase/databases', '/cost360/databases'], Icon: Server   },
   { name: 'Crear APU nuevo', href: '/catalogo/ai-generator?mode=manual', altHrefs: ['/costbase/ai-generator?mode=manual', '/cost360/ai-generator?mode=manual', '/cost360/ai-generator'], Icon: FileText },
   { name: 'Crear APU desde existente', href: '/catalogo/ai-generator?mode=import', altHrefs: ['/costbase/ai-generator?mode=import', '/cost360/ai-generator?mode=import'], Icon: Copy },
@@ -92,7 +92,7 @@ export default function AppLayout() {
       )}
 
       <div className={`space-y-2 flex-1 pb-4 w-full flex flex-col ${isMobile ? 'items-stretch' : 'items-center'}`}>
-        {getNavItems().map(({ name, href, Icon, exact, altHrefs }) => {
+        {getNavItems().map(({ name, href, Icon, exact, altHrefs, free: isFree }) => {
           const currentUrl = location.pathname + location.search;
           let active = false;
           if (href.includes('?')) {
@@ -109,7 +109,7 @@ export default function AppLayout() {
                 to={href}
                 onClick={(e) => {
                   setSidebarOpen(false);
-                  if (!isAuthenticated) {
+                  if (!isAuthenticated && !isFree) {
                     e.preventDefault();
                     openAuthModal('login');
                     return;

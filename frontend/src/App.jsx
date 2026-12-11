@@ -120,17 +120,45 @@ function App() {
                   <Route
                     path="/catalogo"
                     element={
-                      <ProtectedRoute>
+                      <ProtectedRoute allowGuest>
                         <AppLayout />
                       </ProtectedRoute>
                     }
                   >
                     <Route index element={<CostbaseDashboard />} />
                     <Route path="apu/:id" element={<APUViewer />} />
-                    <Route path="ai-generator" element={<AIApuGeneratorPage />} />
-                    <Route path="databases" element={<DatabaseManagementPage />} />
-                    <Route path="admin-db" element={<AdminDatabasePage />} />
-                    <Route path="market-admin" element={<MarketAdminPage />} />
+                    <Route
+                      path="ai-generator"
+                      element={
+                        <ProtectedRoute>
+                          <AIApuGeneratorPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="databases"
+                      element={
+                        <ProtectedRoute>
+                          <DatabaseManagementPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="admin-db"
+                      element={
+                        <ProtectedRoute>
+                          <AdminDatabasePage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="market-admin"
+                      element={
+                        <ProtectedRoute>
+                          <MarketAdminPage />
+                        </ProtectedRoute>
+                      }
+                    />
                   </Route>
 
                   {/* ALIAS RETROCOMPATIBLES /costbase -> /catalogo */}
