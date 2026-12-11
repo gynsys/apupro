@@ -6,22 +6,22 @@ const CenterOutLogoReveal: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Phase 1: visible immediately at frame 0 expanding from center -> hold -> 2.75s-3.25s fade out
-  const enterScale = interpolate(frame, [0, 0.7 * fps], [0.55, 1], {
+  // Phase 1: visible immediately at frame 0 expanding from center -> hold -> 2.3s-2.75s fade out
+  const enterScale = interpolate(frame, [0, 0.65 * fps], [0.55, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.spring({ damping: 14, stiffness: 145 }),
     output: "perceptual-scale",
   });
 
-  const exitScale = interpolate(frame, [2.75 * fps, 3.25 * fps], [1, 0.86], {
+  const exitScale = interpolate(frame, [2.3 * fps, 2.75 * fps], [1, 0.86], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.4, 0, 1, 1),
     output: "perceptual-scale",
   });
 
-  const exitOpacity = interpolate(frame, [2.75 * fps, 3.25 * fps], [1, 0], {
+  const exitOpacity = interpolate(frame, [2.3 * fps, 2.75 * fps], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
@@ -57,7 +57,7 @@ const CenterOutLogoReveal: React.FC = () => {
         justifyContent: "center",
         gap: 32,
         opacity: exitOpacity,
-        scale: frame < 2.75 * fps ? enterScale : exitScale,
+        scale: frame < 2.3 * fps ? enterScale : exitScale,
         pointerEvents: "none",
       }}
     >
@@ -108,10 +108,10 @@ const AnimatedBornMessage: React.FC<{
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const start = 3.35 * fps;
-  const end = 4.0 * fps;
+  const start = 2.8 * fps;
+  const end = 3.35 * fps;
 
-  const lineWidth = interpolate(frame, [4.05 * fps, 4.75 * fps], [0, 260], {
+  const lineWidth = interpolate(frame, [3.4 * fps, 4.0 * fps], [0, 260], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.22, 1, 0.36, 1),
@@ -190,7 +190,7 @@ const AnimatedBornMessage: React.FC<{
           textAlign: "center",
           lineHeight: 1.3,
           color: "#334155",
-          opacity: interpolate(frame, [4.2 * fps, 4.8 * fps], [0, 1], {
+          opacity: interpolate(frame, [3.5 * fps, 4.05 * fps], [0, 1], {
             extrapolateLeft: "clamp",
             extrapolateRight: "clamp",
           }),
@@ -236,7 +236,7 @@ export const SceneV2Intro = Interactive.create({
     ...Interactive.backgroundSchema,
     headline: {
       type: "string",
-      default: "Nace una nueva forma de generar presupuestos y APUs",
+      default: "Una nueva forma de generar presupuestos y APUs",
       description: "Mensaje principal",
     },
     subtext: {

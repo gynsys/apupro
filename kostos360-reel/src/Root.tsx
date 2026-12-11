@@ -11,6 +11,8 @@ import { SceneV2Intro } from "./scenes-v2/SceneV2Intro";
 import { SceneV2Database } from "./scenes-v2/SceneV2Database";
 import { SceneV2Chapters } from "./scenes-v2/SceneV2Chapters";
 import { SceneV2AIUncoded } from "./scenes-v2/SceneV2AIUncoded";
+import { SceneV2ModernUI } from "./scenes-v2/SceneV2ModernUI";
+import { SceneV2ExcelExport } from "./scenes-v2/SceneV2ExcelExport";
 import { SceneV2Outro } from "./scenes-v2/SceneV2Outro";
 
 export const RemotionRoot: React.FC = () => {
@@ -25,7 +27,7 @@ export const RemotionRoot: React.FC = () => {
           width={1080}
           height={1920}
           defaultProps={{
-            introHeadline: "Nace una nueva forma de generar presupuestos y APUs",
+            introHeadline: "Una nueva forma de generar presupuestos y APUs",
             introSubtext: "Más rápida, precisa e inteligente.",
             dbBadge: "CATÁLOGO MAESTRO COVENIN",
             dbHeadline: "La base de datos más completa de la industria",
@@ -35,6 +37,12 @@ export const RemotionRoot: React.FC = () => {
             aiBadge: "¿PARTIDA FUERA DE CATÁLOGO?",
             aiHeadline: "Generación de APUs no codificados",
             aiSubtitle: "Con modelos de IA entrenados para construcción.",
+            uiBadge: "INTERFAZ MODERNA",
+            uiHeadline: "Rápida, intuitiva y en la nube",
+            uiFooter: "Edición fluida en PC y móvil",
+            excelBadge: "EXPORTACIÓN INSTANTÁNEA",
+            excelHeadline: "Exporta a Excel en 1 clic",
+            excelFooter: "Prácticamente instantáneo y listo para licitar.",
             outroCta: "PRUÉBALO GRATIS HOY",
             outroDomain: "kostos360.com",
             outroFootnote: "16.859 partidas + IA en la nube",
@@ -73,12 +81,12 @@ export const RemotionRoot: React.FC = () => {
         <Composition
           id="Presentacion-01-Intro"
           component={SceneV2Intro}
-          durationInFrames={225}
+          durationInFrames={177}
           fps={30}
           width={1080}
           height={1920}
           defaultProps={{
-            headline: "Nace una nueva forma de generar presupuestos y APUs",
+            headline: "Una nueva forma de generar presupuestos y APUs",
             subtext: "Más rápida, precisa e inteligente.",
             style: { backgroundColor: "#ffffff" },
           }}
@@ -86,7 +94,7 @@ export const RemotionRoot: React.FC = () => {
         <Composition
           id="Presentacion-02-Database"
           component={SceneV2Database}
-          durationInFrames={177}
+          durationInFrames={129}
           fps={30}
           width={1080}
           height={1920}
@@ -100,7 +108,7 @@ export const RemotionRoot: React.FC = () => {
         <Composition
           id="Presentacion-03-Chapters"
           component={SceneV2Chapters}
-          durationInFrames={237}
+          durationInFrames={177}
           fps={30}
           width={1080}
           height={1920}
@@ -113,7 +121,7 @@ export const RemotionRoot: React.FC = () => {
         <Composition
           id="Presentacion-04-AI-Uncoded"
           component={SceneV2AIUncoded}
-          durationInFrames={192}
+          durationInFrames={147}
           fps={30}
           width={1080}
           height={1920}
@@ -125,9 +133,37 @@ export const RemotionRoot: React.FC = () => {
           }}
         />
         <Composition
-          id="Presentacion-05-Outro"
+          id="Presentacion-05-Modern-UI"
+          component={SceneV2ModernUI}
+          durationInFrames={126}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            badgeText: "INTERFAZ MODERNA",
+            headline: "Rápida, intuitiva y en la nube",
+            footerText: "Edición fluida en PC y móvil",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Presentacion-06-Excel-Export"
+          component={SceneV2ExcelExport}
+          durationInFrames={126}
+          fps={30}
+          width={1080}
+          height={1920}
+          defaultProps={{
+            badgeText: "EXPORTACIÓN INSTANTÁNEA",
+            headline: "Exporta a Excel en 1 clic",
+            footerText: "Prácticamente instantáneo y listo para licitar.",
+            style: { backgroundColor: "#020617" },
+          }}
+        />
+        <Composition
+          id="Presentacion-07-Outro"
           component={SceneV2Outro}
-          durationInFrames={117}
+          durationInFrames={90}
           fps={30}
           width={1080}
           height={1920}

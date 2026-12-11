@@ -9,7 +9,7 @@ const AnimatedCounterCard: React.FC = () => {
   const { fps } = useVideoConfig();
 
   const rawCount = Math.round(
-    interpolate(frame, [0.65 * fps, 2.55 * fps], [0, 16859], {
+    interpolate(frame, [0.45 * fps, 1.85 * fps], [0, 16859], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
       easing: Easing.bezier(0.16, 1, 0.3, 1),
@@ -179,7 +179,7 @@ const SceneV2DatabaseInner = ({
             textAlign: "center",
             lineHeight: 1.3,
             color: "#cbd5e1",
-            opacity: interpolate(frame, [2.4 * fps, 3.0 * fps], [0, 1], {
+            opacity: interpolate(frame, [1.85 * fps, 2.35 * fps], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
             }),

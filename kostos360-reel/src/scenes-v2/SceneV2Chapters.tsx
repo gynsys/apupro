@@ -165,43 +165,43 @@ const SceneV2ChaptersInner = ({
             title="Edificaciones"
             accent="#60a5fa"
             icon={<Building2 size={36} color="#60a5fa" />}
-            delaySeconds={0.45}
+            delaySeconds={0.35}
           />
           <AnimatedChapterItem
             title="Vialidad"
             accent="#fbbf24"
             icon={<Route size={36} color="#fbbf24" />}
-            delaySeconds={0.9}
+            delaySeconds={0.61}
           />
           <AnimatedChapterItem
             title="Urbanismo"
             accent="#34d399"
             icon={<Compass size={36} color="#34d399" />}
-            delaySeconds={1.35}
+            delaySeconds={0.87}
           />
           <AnimatedChapterItem
             title="Reparaciones"
             accent="#f87171"
             icon={<Hammer size={36} color="#f87171" />}
-            delaySeconds={1.8}
+            delaySeconds={1.13}
           />
           <AnimatedChapterItem
             title="Mantenimientos"
             accent="#a78bfa"
             icon={<Wrench size={36} color="#a78bfa" />}
-            delaySeconds={2.25}
+            delaySeconds={1.39}
           />
           <AnimatedChapterItem
             title="Eléctricas"
             accent="#facc15"
             icon={<Zap size={36} color="#facc15" />}
-            delaySeconds={2.7}
+            delaySeconds={1.65}
           />
           <AnimatedChapterItem
             title="Saneamiento Ambiental"
             accent="#2dd4bf"
             icon={<Droplets size={36} color="#2dd4bf" />}
-            delaySeconds={3.15}
+            delaySeconds={1.91}
           />
         </div>
       </div>

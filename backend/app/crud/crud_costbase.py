@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session, aliased
-from sqlalchemy import func, or_, and_, text, case
+from sqlalchemy import func, or_, and_, text, case, literal, MetaData, exists
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Set, Tuple
 import time
@@ -21,6 +21,23 @@ import logging
 from app.services.user_semantic_cache import compute_description_embedding
 
 logger = logging.getLogger(__name__)
+
+_PUBLIC_META = MetaData()
+_PUBLIC_COST_ITEM_TBL = CostItem.__table__.to_metadata(_PUBLIC_META, schema="public")
+_PUBLIC_COST_MAT_TBL = CostMaterial.__table__.to_metadata(_PUBLIC_META, schema="public")
+_PUBLIC_COST_EQ_TBL = CostEquipment.__table__.to_metadata(_PUBLIC_META, schema="public")
+_PUBLIC_COST_LAB_TBL = CostLabor.__table__.to_metadata(_PUBLIC_META, schema="public")
+_PUBLIC_APU_MAT_TBL = CostAPUMaterial.__table__.to_metadata(_PUBLIC_META, schema="public")
+_PUBLIC_APU_EQ_TBL = CostAPUEquipment.__table__.to_metadata(_PUBLIC_META, schema="public")
+_PUBLIC_APU_LAB_TBL = CostAPULabor.__table__.to_metadata(_PUBLIC_META, schema="public")
+
+PublicCostItem = _PUBLIC_COST_ITEM_TBL.c
+PublicCostMaterial = _PUBLIC_COST_MAT_TBL.c
+PublicCostEquipment = _PUBLIC_COST_EQ_TBL.c
+PublicCostLabor = _PUBLIC_COST_LAB_TBL.c
+PublicCostAPUMaterial = _PUBLIC_APU_MAT_TBL.c
+PublicCostAPUEquipment = _PUBLIC_APU_EQ_TBL.c
+PublicCostAPULabor = _PUBLIC_APU_LAB_TBL.c
 
 def validate_schema_name(schema_name: str) -> bool:
     """Valida estrictamente que el nombre de un esquema PostgreSQL sea alfanumÃ©rico con guiones bajos."""
@@ -163,133 +180,177 @@ def get_items_paginated(
                 "TipoActividad": "Custom"
             })
         return total, items
-    
-    # Para cualquier otra base de datos (master o personalizadas adicionales), buscar en CostItem
-    query = db.query(CostItem)
-    
-    # Si no es master, verificar si es una base de datos personalizada con filtros especÃ­ficos
-    if database_id and database_id != "master":
-        db_config = get_database_by_id(db, database_id)
-        if db_config and not db_config.is_master:
-            logger.debug(f"BÃºsqueda en catÃ¡logo sobre base personalizada: {database_id}")
-    
+
+    return _get_items_paginated_impl(
+        db=db,
+        skip=skip,
+        limit=limit,
+        search=search,
+        chapter=chapter,
+        categoria=categoria,
+        tipo_actividad=tipo_actividad,
+        search_desc=search_desc,
+        search_insumos=search_insumos,
+        covenin=covenin,
+        database_id=database_id,
+        only_coded=only_coded,
+        hidden_categories=hidden_categories,
+        is_superadmin=is_superadmin,
+    )
+
+
+def _build_costitem_filters(
+    db: Session,
+    model_cls: Any,
+    apu_mat_cls: Any,
+    mat_cls: Any,
+    apu_eq_cls: Any,
+    eq_cls: Any,
+    apu_lab_cls: Any,
+    lab_cls: Any,
+    search: Optional[str] = None,
+    chapter: Optional[str] = None,
+    categoria: Optional[str] = None,
+    tipo_actividad: Optional[str] = None,
+    search_desc: bool = True,
+    search_insumos: bool = False,
+    covenin: Optional[str] = None,
+    database_id: str = "master",
+    only_coded: bool = False,
+    hidden_categories: Optional[str] = None,
+    is_superadmin: bool = False,
+) -> List[Any]:
+    """Construye los filtros SQLAlchemy parametrizables para CostItem (esquema activo o public)."""
+    filters: List[Any] = []
+
     if search:
         words = search.split()
-        all_filters = []
+        all_filters: List[Any] = []
         for word in words:
             clean_word = strip_accents(word)
-            word_filters = []
+            word_filters: List[Any] = []
             if search_desc:
-                word_filters.extend([
-                    unaccent_col(CostItem.Descri).ilike(f"%{clean_word}%")
-                ])
+                word_filters.append(unaccent_col(model_cls.Descri).ilike(f"%{clean_word}%"))
             if search_insumos:
                 word_filters.extend([
-                    CostItem.apu_materials.any(CostAPUMaterial.material.has(unaccent_col(CostMaterial.Descri).ilike(f"%{clean_word}%"))),
-                    CostItem.apu_equipments.any(CostAPUEquipment.equipment.has(unaccent_col(CostEquipment.Descri).ilike(f"%{clean_word}%"))),
-                    CostItem.apu_labors.any(CostAPULabor.labor.has(unaccent_col(CostLabor.Descri).ilike(f"%{clean_word}%")))
+                    exists().where(
+                        and_(
+                            apu_mat_cls.CodPar == model_cls.CodPar,
+                            mat_cls.CodMat == apu_mat_cls.CodIns,
+                            unaccent_col(mat_cls.Descri).ilike(f"%{clean_word}%"),
+                        )
+                    ),
+                    exists().where(
+                        and_(
+                            apu_eq_cls.CodPar == model_cls.CodPar,
+                            eq_cls.CodEqu == apu_eq_cls.CodIns,
+                            unaccent_col(eq_cls.Descri).ilike(f"%{clean_word}%"),
+                        )
+                    ),
+                    exists().where(
+                        and_(
+                            apu_lab_cls.CodPar == model_cls.CodPar,
+                            lab_cls.CodMan == apu_lab_cls.CodIns,
+                            unaccent_col(lab_cls.Descri).ilike(f"%{clean_word}%"),
+                        )
+                    ),
                 ])
-            
-            # Soporte para bÃºsqueda directa por cÃ³digo en el campo de texto libre
+
             norm_word = normalize_covenin_code(clean_word)
             if len(norm_word) >= 3:
-                word_filters.append(CostItem.CovPar.ilike(f"{norm_word}%"))
-                word_filters.append(func.replace(CostItem.CovPar, '.', '').ilike(f"{norm_word}%"))
-                word_filters.append(CostItem.CodPar.ilike(f"{norm_word}%"))
+                word_filters.append(model_cls.CovPar.ilike(f"{norm_word}%"))
+                word_filters.append(func.replace(model_cls.CovPar, '.', '').ilike(f"{norm_word}%"))
+                word_filters.append(model_cls.CodPar.ilike(f"{norm_word}%"))
                 if norm_word.endswith("RA"):
-                    word_filters.append(CostItem.CovPar.ilike(f"%{norm_word}%"))
-                    word_filters.append(func.replace(CostItem.CovPar, '.', '').ilike(f"%{norm_word}%"))
+                    word_filters.append(model_cls.CovPar.ilike(f"%{norm_word}%"))
+                    word_filters.append(func.replace(model_cls.CovPar, '.', '').ilike(f"%{norm_word}%"))
                 elif norm_word.isdigit():
-                    word_filters.append(CostItem.CovPar.ilike(f"{norm_word}RA%"))
-                    word_filters.append(func.replace(CostItem.CovPar, '.', '').ilike(f"{norm_word}RA%"))
+                    word_filters.append(model_cls.CovPar.ilike(f"{norm_word}RA%"))
+                    word_filters.append(func.replace(model_cls.CovPar, '.', '').ilike(f"{norm_word}RA%"))
 
             if word_filters:
                 all_filters.append(or_(*word_filters))
-        
-        # Aplicar todos los filtros con AND entre palabras diferentes para mayor precisiÃ³n
+
         if all_filters:
-            query = query.filter(and_(*all_filters))
-            
+            filters.append(and_(*all_filters))
+
     if covenin:
         clean_cov = normalize_covenin_code(covenin)
         if clean_cov:
             if clean_cov == "R":
-                query = query.filter(
-                    CostItem.CovPar.ilike("R%"),
-                    ~CostItem.CovPar.ilike("%RA"),
-                    ~CostItem.CovPar.ilike("RA%")
+                filters.append(
+                    and_(
+                        model_cls.CovPar.ilike("R%"),
+                        ~model_cls.CovPar.ilike("%RA"),
+                        ~model_cls.CovPar.ilike("RA%"),
+                    )
                 )
             elif clean_cov == "RA":
-                query = query.filter(
+                filters.append(
                     or_(
-                        CostItem.CovPar.ilike("%RA"),
-                        CostItem.CovPar.ilike("RA%"),
-                        CostItem.Categoria == "RA"
+                        model_cls.CovPar.ilike("%RA"),
+                        model_cls.CovPar.ilike("RA%"),
+                        model_cls.Categoria == "RA",
                     )
                 )
             elif clean_cov.startswith("PT"):
-                # Partidas Petroleras: en BD tienen Categoria='PETROLERA' y CovPar 'P...' (ej. PT4 -> P4...)
                 pt_suffix = clean_cov[2:]
                 if pt_suffix:
                     p_prefix = f"P{pt_suffix}"
-                    query = query.filter(
+                    filters.append(
                         or_(
-                            CostItem.CovPar.ilike(f"{p_prefix}%"),
-                            func.replace(CostItem.CovPar, '.', '').ilike(f"{p_prefix}%"),
-                            CostItem.CovPar.ilike(f"{clean_cov}%"),
-                            CostItem.CodPar.ilike(f"{clean_cov}%"),
+                            model_cls.CovPar.ilike(f"{p_prefix}%"),
+                            func.replace(model_cls.CovPar, '.', '').ilike(f"{p_prefix}%"),
+                            model_cls.CovPar.ilike(f"{clean_cov}%"),
+                            model_cls.CodPar.ilike(f"{clean_cov}%"),
                         )
                     )
                 else:
-                    query = query.filter(
+                    filters.append(
                         or_(
-                            CostItem.Categoria == "PETROLERA",
-                            CostItem.CovPar.ilike("P%"),
-                            CostItem.CovPar.ilike("PT%"),
-                            CostItem.CodPar.ilike("PT%"),
+                            model_cls.Categoria == "PETROLERA",
+                            model_cls.CovPar.ilike("P%"),
+                            model_cls.CovPar.ilike("PT%"),
+                            model_cls.CodPar.ilike("PT%"),
                         )
                     )
             elif clean_cov == "V":
-                query = query.filter(
+                filters.append(
                     or_(
-                        CostItem.Categoria == "TELECOMUNICACIONES",
-                        CostItem.CovPar.ilike("V%"),
-                        CostItem.CodPar.ilike("V%"),
+                        model_cls.Categoria == "TELECOMUNICACIONES",
+                        model_cls.CovPar.ilike("V%"),
+                        model_cls.CodPar.ilike("V%"),
                     )
                 )
             elif clean_cov.startswith("HC"):
-                # Partidas de hidrÃ¡ulica (ej: HC15210, HC.15210, HC 15210)
-                query = query.filter(
+                filters.append(
                     or_(
-                        CostItem.CovPar.ilike(f"{clean_cov}%"),
-                        CostItem.CodPar.ilike(f"{clean_cov}%")
+                        model_cls.CovPar.ilike(f"{clean_cov}%"),
+                        model_cls.CodPar.ilike(f"{clean_cov}%"),
                     )
                 )
             elif clean_cov.endswith("RA"):
-                # Partidas de redes aÃ©reas (ej: 2559RA, 2559.RA, 2559 RA, RA 2559)
-                query = query.filter(
+                filters.append(
                     or_(
-                        CostItem.CovPar.ilike(f"{clean_cov}%"),
-                        CostItem.CovPar.ilike(f"%{clean_cov}%"),
-                        CostItem.CodPar.ilike(f"{clean_cov}%")
+                        model_cls.CovPar.ilike(f"{clean_cov}%"),
+                        model_cls.CovPar.ilike(f"%{clean_cov}%"),
+                        model_cls.CodPar.ilike(f"{clean_cov}%"),
                     )
                 )
             elif clean_cov.isdigit():
-                # CÃ³digo solo numÃ©rico (ej: 2559): buscar directo, como sufijo RA (2559RA) y en CodPar
-                query = query.filter(
+                filters.append(
                     or_(
-                        CostItem.CovPar.ilike(f"{clean_cov}%"),
-                        CostItem.CovPar.ilike(f"{clean_cov}RA%"),
-                        CostItem.CodPar.ilike(f"{clean_cov}%")
+                        model_cls.CovPar.ilike(f"{clean_cov}%"),
+                        model_cls.CovPar.ilike(f"{clean_cov}RA%"),
+                        model_cls.CodPar.ilike(f"{clean_cov}%"),
                     )
                 )
             else:
-                # CÃ³digo estÃ¡ndar COVENIN (ej. R910122215 de R.910.122.215, E311110000 de E.311.110.000)
-                query = query.filter(
+                filters.append(
                     or_(
-                        CostItem.CovPar.ilike(f"{clean_cov}%"),
-                        func.replace(CostItem.CovPar, '.', '').ilike(f"{clean_cov}%"),
-                        CostItem.CodPar.ilike(f"{clean_cov}%")
+                        model_cls.CovPar.ilike(f"{clean_cov}%"),
+                        func.replace(model_cls.CovPar, '.', '').ilike(f"{clean_cov}%"),
+                        model_cls.CodPar.ilike(f"{clean_cov}%"),
                     )
                 )
 
@@ -297,52 +358,50 @@ def get_items_paginated(
         clean_chap = normalize_covenin_code(chapter)
         if clean_chap:
             if clean_chap == "R":
-                query_chap = query.filter(
-                    CostItem.CovPar.ilike("R%"),
-                    ~CostItem.CovPar.ilike("%RA"),
-                    ~CostItem.CovPar.ilike("RA%")
+                filters.append(
+                    and_(
+                        model_cls.CovPar.ilike("R%"),
+                        ~model_cls.CovPar.ilike("%RA"),
+                        ~model_cls.CovPar.ilike("RA%"),
+                    )
                 )
             elif clean_chap == "RA":
-                query_chap = query.filter(
+                filters.append(
                     or_(
-                        CostItem.CovPar.ilike("%RA"),
-                        CostItem.CovPar.ilike("RA%"),
-                        CostItem.Categoria == "RA"
+                        model_cls.CovPar.ilike("%RA"),
+                        model_cls.CovPar.ilike("RA%"),
+                        model_cls.Categoria == "RA",
                     )
                 )
             else:
-                query_chap = query.filter(
-                    or_(
-                        CostItem.CovPar.ilike(f"{clean_chap}%"),
-                        CostItem.CodPar.ilike(f"{clean_chap}%")
-                    )
+                chap_expr = or_(
+                    model_cls.CovPar.ilike(f"{clean_chap}%"),
+                    model_cls.CodPar.ilike(f"{clean_chap}%"),
                 )
-                if len(clean_chap) > 3 and query_chap.count() == 0:
+                if len(clean_chap) > 3 and db.query(model_cls.CodPar).filter(*filters, chap_expr).limit(1).first() is None:
                     fallback_chap = clean_chap[:-1]
                     while len(fallback_chap) >= 3:
-                        cand = query.filter(
-                            or_(
-                                CostItem.CovPar.ilike(f"{fallback_chap}%"),
-                                CostItem.CodPar.ilike(f"{fallback_chap}%")
-                            )
+                        cand_expr = or_(
+                            model_cls.CovPar.ilike(f"{fallback_chap}%"),
+                            model_cls.CodPar.ilike(f"{fallback_chap}%"),
                         )
-                        if cand.count() > 0:
-                            query_chap = cand
+                        if db.query(model_cls.CodPar).filter(*filters, cand_expr).limit(1).first() is not None:
+                            chap_expr = cand_expr
                             break
                         fallback_chap = fallback_chap[:-1]
-            query = query_chap
+                filters.append(chap_expr)
 
     if categoria:
-        query = query.filter(CostItem.Categoria == categoria)
+        filters.append(model_cls.Categoria == categoria)
     if tipo_actividad:
-        query = query.filter(CostItem.TipoActividad == tipo_actividad)
+        filters.append(model_cls.TipoActividad == tipo_actividad)
     if only_coded and database_id == "master":
         covenin_regex = r'^\s*([A-Za-z]{1,2}[\.\-\s]?[0-9\.\-\s]+|[0-9\.\-\s]+RA|RA[\.\-\s]?[0-9]+)\s*$'
-        query = query.filter(
+        filters.append(
             or_(
-                CostItem.CovPar.op('~*')(covenin_regex),
-                CostItem.CodPar.op('~*')(covenin_regex),
-                CostItem.Categoria == 'RA'
+                model_cls.CovPar.op('~*')(covenin_regex),
+                model_cls.CodPar.op('~*')(covenin_regex),
+                model_cls.Categoria == 'RA',
             )
         )
 
@@ -350,133 +409,313 @@ def get_items_paginated(
         hc_list = [hc.strip() for hc in hidden_categories.split(',')]
         for hc in hc_list:
             if hc:
-                query = query.filter(or_(CostItem.CovPar == None, ~CostItem.CovPar.startswith(hc)))
+                filters.append(or_(model_cls.CovPar == None, ~model_cls.CovPar.startswith(hc)))
 
+    return filters
+
+
+def _dedup_key_expr(covpar_col: Any, codpar_col: Any) -> Any:
+    """Expresión de clave de deduplicación por código COVENIN real (CovPar) o CodPar."""
+    has_real_covpar = and_(
+        covpar_col.isnot(None),
+        func.trim(covpar_col) != "",
+        ~func.upper(covpar_col).like("%S/C%"),
+        ~func.upper(covpar_col).like("%S/N%"),
+        ~func.upper(covpar_col).like("%SIN COD%"),
+    )
+    return case(
+        (has_real_covpar, func.upper(func.trim(covpar_col))),
+        else_=codpar_col,
+    )
+
+
+def get_catalog_total_count(db: Session, database_id: str = "master") -> int:
+    """Retorna el total único de partidas para una base (combinando las faltantes de public si es clonada)."""
+    active_schema = _get_active_schema_key(db)
+    if database_id == "master" or active_schema == "public":
+        return int(db.query(func.count(CostItem.CodPar)).scalar() or 0)
+
+    local_keys = db.query(
+        _dedup_key_expr(CostItem.CovPar, CostItem.CodPar).label("dkey")
+    )
+    master_keys = db.query(
+        _dedup_key_expr(PublicCostItem.CovPar, PublicCostItem.CodPar).label("dkey")
+    )
+    union_subq = local_keys.union(master_keys).subquery("all_catalog_keys")
+    return int(db.query(func.count()).select_from(union_subq).scalar() or 0)
+
+
+def _select_costitem_columns(model_cls: Any, src_priority: int) -> List[Any]:
+    """Columnas proyectadas de CostItem para combinar esquema activo y public."""
+    return [
+        model_cls.CodPar.label("CodPar"),
+        model_cls.Descri.label("Descri"),
+        model_cls.CovPar.label("CovPar"),
+        model_cls.UniPar.label("UniPar"),
+        model_cls.PreUni.label("PreUni"),
+        model_cls.RenPar.label("RenPar"),
+        model_cls.Categoria.label("Categoria"),
+        model_cls.TipoActividad.label("TipoActividad"),
+        literal(src_priority).label("src_priority"),
+    ]
+
+
+# Mantener get_items_paginated usando los helpers compartidos
+def _get_items_paginated_impl(
+    db: Session,
+    skip: int,
+    limit: int,
+    search: Optional[str],
+    chapter: Optional[str],
+    categoria: Optional[str],
+    tipo_actividad: Optional[str],
+    search_desc: bool,
+    search_insumos: bool,
+    covenin: Optional[str],
+    database_id: str,
+    only_coded: bool,
+    hidden_categories: Optional[str],
+    is_superadmin: bool,
+) -> Tuple[int, List[CostItem]]:
     covenin_regex = r'^\s*([A-Za-z]{1,2}[\.\-\s]?[0-9\.\-\s]+|[0-9\.\-\s]+RA|RA[\.\-\s]?[0-9]+)\s*$'
+    active_schema = _get_active_schema_key(db)
 
-    # La base maestra ya está deduplicada en BD; solo deduplicar en memoria/SQL para bases personalizadas adicionales
-    if database_id != "master":
-        has_real_covpar = and_(
+    local_filters = _build_costitem_filters(
+        db=db,
+        model_cls=CostItem,
+        apu_mat_cls=CostAPUMaterial,
+        mat_cls=CostMaterial,
+        apu_eq_cls=CostAPUEquipment,
+        eq_cls=CostEquipment,
+        apu_lab_cls=CostAPULabor,
+        lab_cls=CostLabor,
+        search=search,
+        chapter=chapter,
+        categoria=categoria,
+        tipo_actividad=tipo_actividad,
+        search_desc=search_desc,
+        search_insumos=search_insumos,
+        covenin=covenin,
+        database_id=database_id,
+        only_coded=only_coded,
+        hidden_categories=hidden_categories,
+        is_superadmin=is_superadmin,
+    )
+
+    if database_id == "master" or active_schema == "public":
+        target_query = db.query(CostItem).filter(*local_filters)
+        is_coded_item = and_(
             CostItem.CovPar.isnot(None),
             func.trim(CostItem.CovPar) != "",
             ~func.upper(CostItem.CovPar).like("%S/C%"),
             ~func.upper(CostItem.CovPar).like("%S/N%"),
             ~func.upper(CostItem.CovPar).like("%SIN COD%"),
+            or_(CostItem.CovPar.op('~*')(covenin_regex), CostItem.Categoria == 'RA'),
         )
-        dedup_key = case(
-            (has_real_covpar, func.upper(func.trim(CostItem.CovPar))),
-            else_=CostItem.CodPar,
-        )
-        canonical_rank = case(
-            (func.upper(func.trim(func.coalesce(CostItem.CovPar, ""))) == func.upper(func.trim(CostItem.CodPar)), 0),
-            else_=1,
-        )
-        price_rank = case(
-            (func.coalesce(CostItem.PreUni, 0) > 0, 0),
-            else_=1,
-        )
-        ranked_subq = (
-            query.with_entities(
-                CostItem.CodPar.label("cod_par"),
-                func.row_number()
-                .over(
-                    partition_by=dedup_key,
-                    order_by=[
-                        canonical_rank.asc(),
-                        price_rank.asc(),
-                        func.coalesce(CostItem.PreUni, 0).desc(),
-                        CostItem.CodPar.asc(),
-                    ],
-                )
-                .label("rn"),
+        sort_tier = case((is_coded_item, 0), else_=1)
+        covenin_sort_key = func.upper(func.coalesce(func.nullif(func.trim(CostItem.CovPar), ""), CostItem.CodPar))
+        query_with_count = target_query.add_columns(func.count().over().label("full_count"))
+        if search:
+            clean_search = strip_accents(search).lower().strip()
+            ts_rank_expr = func.ts_rank(
+                func.to_tsvector('spanish', func.f_unaccent(CostItem.Descri)),
+                func.plainto_tsquery('spanish', clean_search),
             )
-            .subquery()
-        )
-        target_query = db.query(CostItem).join(
-            ranked_subq,
-            and_(CostItem.CodPar == ranked_subq.c.cod_par, ranked_subq.c.rn == 1),
-        )
-    else:
-        target_query = query
+            sim_expr = func.similarity(func.lower(func.f_unaccent(CostItem.Descri)), clean_search)
+            combined_score = (ts_rank_expr * 2.0) + sim_expr
+            rows = query_with_count.order_by(combined_score.desc(), sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
+        else:
+            rows = query_with_count.order_by(sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
+        if rows:
+            return rows[0][1], [r[0] for r in rows]
+        return (target_query.count() if skip > 0 else 0), []
 
-    # Orden de listado por defecto:
-    # 0 = Todas las partidas codificadas (por código COVENIN natural: A, C, E, H, M, R, U, RA...)
-    # 1 = Partidas sin código (S/C, ES/C, C-12-10-S/C, etc.) al final
-    is_coded_item = and_(
-        CostItem.CovPar.isnot(None),
-        func.trim(CostItem.CovPar) != "",
-        ~func.upper(CostItem.CovPar).like("%S/C%"),
-        ~func.upper(CostItem.CovPar).like("%S/N%"),
-        ~func.upper(CostItem.CovPar).like("%SIN COD%"),
-        or_(
-            CostItem.CovPar.op('~*')(covenin_regex),
-            CostItem.Categoria == 'RA',
-        ),
+    # Base clonada/mensual: listar esquema activo (prioridad 0) + partidas complementarias de public (prioridad 1)
+    master_filters = _build_costitem_filters(
+        db=db,
+        model_cls=PublicCostItem,
+        apu_mat_cls=PublicCostAPUMaterial,
+        mat_cls=PublicCostMaterial,
+        apu_eq_cls=PublicCostAPUEquipment,
+        eq_cls=PublicCostEquipment,
+        apu_lab_cls=PublicCostAPULabor,
+        lab_cls=PublicCostLabor,
+        search=search,
+        chapter=chapter,
+        categoria=categoria,
+        tipo_actividad=tipo_actividad,
+        search_desc=search_desc,
+        search_insumos=search_insumos,
+        covenin=covenin,
+        database_id=database_id,
+        only_coded=only_coded,
+        hidden_categories=hidden_categories,
+        is_superadmin=is_superadmin,
     )
-    sort_tier = case(
-        (is_coded_item, 0),
+
+    local_q = db.query(*_select_costitem_columns(CostItem, 0)).filter(*local_filters)
+    master_q = db.query(*_select_costitem_columns(PublicCostItem, 1)).filter(*master_filters)
+    combined = local_q.union_all(master_q).subquery("combined_catalog")
+
+    dedup_key = _dedup_key_expr(combined.c.CovPar, combined.c.CodPar)
+    canonical_rank = case(
+        (func.upper(func.trim(func.coalesce(combined.c.CovPar, ""))) == func.upper(func.trim(combined.c.CodPar)), 0),
         else_=1,
     )
+    price_rank = case((func.coalesce(combined.c.PreUni, 0) > 0, 0), else_=1)
+
+    ranked_subq = (
+        db.query(
+            combined.c.CodPar,
+            combined.c.Descri,
+            combined.c.CovPar,
+            combined.c.UniPar,
+            combined.c.PreUni,
+            combined.c.RenPar,
+            combined.c.Categoria,
+            combined.c.TipoActividad,
+            func.row_number()
+            .over(
+                partition_by=dedup_key,
+                order_by=[
+                    combined.c.src_priority.asc(),
+                    canonical_rank.asc(),
+                    price_rank.asc(),
+                    func.coalesce(combined.c.PreUni, 0).desc(),
+                    combined.c.CodPar.asc(),
+                ],
+            )
+            .label("rn"),
+        )
+        .subquery("ranked_catalog")
+    )
+
+    deduped_q = db.query(
+        ranked_subq.c.CodPar,
+        ranked_subq.c.Descri,
+        ranked_subq.c.CovPar,
+        ranked_subq.c.UniPar,
+        ranked_subq.c.PreUni,
+        ranked_subq.c.RenPar,
+        ranked_subq.c.Categoria,
+        ranked_subq.c.TipoActividad,
+        func.count().over().label("full_count"),
+    ).filter(ranked_subq.c.rn == 1)
+
+    is_coded_item = and_(
+        ranked_subq.c.CovPar.isnot(None),
+        func.trim(ranked_subq.c.CovPar) != "",
+        ~func.upper(ranked_subq.c.CovPar).like("%S/C%"),
+        ~func.upper(ranked_subq.c.CovPar).like("%S/N%"),
+        ~func.upper(ranked_subq.c.CovPar).like("%SIN COD%"),
+        or_(
+            ranked_subq.c.CovPar.op('~*')(covenin_regex),
+            ranked_subq.c.Categoria == 'RA',
+        ),
+    )
+    sort_tier = case((is_coded_item, 0), else_=1)
     covenin_sort_key = func.upper(
-        func.coalesce(func.nullif(func.trim(CostItem.CovPar), ""), CostItem.CodPar)
+        func.coalesce(func.nullif(func.trim(ranked_subq.c.CovPar), ""), ranked_subq.c.CodPar)
     )
 
     if search:
         clean_search = strip_accents(search).lower().strip()
-        # Ranking multicapa: Full-Text Search en español (stemming) + Trigram Similarity (subcadenas)
         ts_rank_expr = func.ts_rank(
-            func.to_tsvector('spanish', func.f_unaccent(CostItem.Descri)),
-            func.plainto_tsquery('spanish', clean_search)
+            func.to_tsvector('spanish', func.f_unaccent(ranked_subq.c.Descri)),
+            func.plainto_tsquery('spanish', clean_search),
         )
-        sim_expr = func.similarity(func.lower(func.f_unaccent(CostItem.Descri)), clean_search)
+        sim_expr = func.similarity(func.lower(func.f_unaccent(ranked_subq.c.Descri)), clean_search)
         combined_score = (ts_rank_expr * 2.0) + sim_expr
-        query_with_count = target_query.add_columns(func.count().over().label("full_count"))
-        rows = query_with_count.order_by(combined_score.desc(), sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
+        rows = deduped_q.order_by(combined_score.desc(), sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
     else:
-        query_with_count = target_query.add_columns(func.count().over().label("full_count"))
-        rows = query_with_count.order_by(sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
+        rows = deduped_q.order_by(sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
 
     if rows:
-        total = rows[0][1]
-        items = [r[0] for r in rows]
-    else:
-        total = target_query.count() if skip > 0 else 0
-        items = []
+        total = int(rows[0].full_count)
+        items = [
+            CostItem(
+                CodPar=r.CodPar,
+                Descri=r.Descri,
+                CovPar=r.CovPar,
+                UniPar=r.UniPar,
+                PreUni=r.PreUni,
+                RenPar=r.RenPar,
+                Categoria=r.Categoria,
+                TipoActividad=r.TipoActividad,
+            )
+            for r in rows
+        ]
+        return total, items
 
-    return total, items
+    total = int(db.query(func.count()).select_from(ranked_subq).filter(ranked_subq.c.rn == 1).scalar() or 0) if skip > 0 else 0
+    return total, []
 
-def get_item_by_code(db: Session, item_code: str) -> Optional[CostItem]:
-    return db.query(CostItem).filter(CostItem.CodPar == item_code).first()
+def _row_to_cost_item(row: Any) -> CostItem:
+    """Convierte una fila proyectada de PublicCostItem a instancia CostItem."""
+    return CostItem(
+        CodPar=row.CodPar,
+        Descri=row.Descri,
+        CovPar=row.CovPar,
+        UniPar=row.UniPar,
+        PreUni=row.PreUni,
+        RenPar=row.RenPar,
+        Categoria=row.Categoria,
+        TipoActividad=row.TipoActividad,
+    )
 
-def get_item_by_code_or_covpar(db: Session, code_str: str) -> Optional[CostItem]:
-    """
-    Search CostItem by CodPar or CovPar (exact or normalized without punctuation).
-    """
-    if not code_str:
-        return None
-    raw = code_str.strip()
-    # 1. Exact match case-insensitive
-    item = db.query(CostItem).filter(
+
+def _find_item_by_code_or_covpar_on(db: Session, selectable: Any, cols: Any, raw: str, clean: str) -> Optional[Any]:
+    """Busca una partida por CodPar o CovPar exacto o normalizado sobre el modelo o tabla dada."""
+    item = db.query(selectable).filter(
         or_(
-            func.upper(CostItem.CodPar) == raw.upper(),
-            func.upper(CostItem.CovPar) == raw.upper()
+            func.upper(cols.CodPar) == raw.upper(),
+            func.upper(cols.CovPar) == raw.upper(),
         )
     ).first()
     if item:
         return item
-    
-    # 2. Normalized match (remove dots, dashes, spaces and handle RA/HC)
-    clean = normalize_covenin_code(raw)
+
     if len(clean) >= 3:
-        item = db.query(CostItem).filter(
+        item = db.query(selectable).filter(
             or_(
-                func.replace(func.replace(func.replace(func.upper(CostItem.CodPar), '.', ''), '-', ''), ' ', '') == clean,
-                func.replace(func.replace(func.replace(func.upper(CostItem.CovPar), '.', ''), '-', ''), ' ', '') == clean
+                func.replace(func.replace(func.replace(func.upper(cols.CodPar), '.', ''), '-', ''), ' ', '') == clean,
+                func.replace(func.replace(func.replace(func.upper(cols.CovPar), '.', ''), '-', ''), ' ', '') == clean,
             )
         ).first()
         if item:
             return item
     return None
+
+
+def _is_complementary_master_item(db: Session, item_code: str) -> bool:
+    """Retorna True si el esquema activo no es public y la partida solo existe en public."""
+    if _get_active_schema_key(db) == "public":
+        return False
+    return db.query(CostItem.CodPar).filter(CostItem.CodPar == item_code).first() is None
+
+
+def get_item_by_code(db: Session, item_code: str) -> Optional[CostItem]:
+    item = db.query(CostItem).filter(CostItem.CodPar == item_code).first()
+    if item or _get_active_schema_key(db) == "public":
+        return item
+    pub = db.query(_PUBLIC_COST_ITEM_TBL).filter(PublicCostItem.CodPar == item_code).first()
+    return _row_to_cost_item(pub) if pub else None
+
+
+def get_item_by_code_or_covpar(db: Session, code_str: str) -> Optional[CostItem]:
+    """
+    Search CostItem by CodPar or CovPar (exact or normalized without punctuation),
+    with automatic fallback to public for complementary items.
+    """
+    if not code_str:
+        return None
+    raw = code_str.strip()
+    clean = normalize_covenin_code(raw)
+    item = _find_item_by_code_or_covpar_on(db, CostItem, CostItem, raw, clean)
+    if item or _get_active_schema_key(db) == "public":
+        return item
+    pub = _find_item_by_code_or_covpar_on(db, _PUBLIC_COST_ITEM_TBL, PublicCostItem, raw, clean)
+    return _row_to_cost_item(pub) if pub else None
 
 def get_similar_items_by_code_prefix(db: Session, code_str: str, limit: int = 5) -> Tuple[List[CostItem], str]:
     """
@@ -500,16 +739,78 @@ def get_similar_items_by_code_prefix(db: Session, code_str: str, limit: int = 5)
     return [], ""
 
 def get_apu_materials(db: Session, item_code: str):
+    if _is_complementary_master_item(db, item_code):
+        rows = db.query(
+            PublicCostAPUMaterial.CodPar,
+            PublicCostAPUMaterial.CodIns,
+            PublicCostAPUMaterial.CanIns,
+            PublicCostAPUMaterial.Desper,
+            PublicCostMaterial.CodMat,
+            PublicCostMaterial.Descri,
+            PublicCostMaterial.UniMat,
+            PublicCostMaterial.CosMat,
+        ).join(
+            _PUBLIC_COST_MAT_TBL,
+            PublicCostAPUMaterial.CodIns == PublicCostMaterial.CodMat,
+        ).filter(PublicCostAPUMaterial.CodPar == item_code).all()
+        return [
+            (
+                CostAPUMaterial(CodPar=r.CodPar, CodIns=r.CodIns, CanIns=r.CanIns, Desper=r.Desper),
+                CostMaterial(CodMat=r.CodMat, Descri=r.Descri, UniMat=r.UniMat, CosMat=r.CosMat),
+            )
+            for r in rows
+        ]
     return db.query(CostAPUMaterial, CostMaterial)\
         .join(CostMaterial, CostAPUMaterial.CodIns == CostMaterial.CodMat)\
         .filter(CostAPUMaterial.CodPar == item_code).all()
 
+
 def get_apu_equipments(db: Session, item_code: str):
+    if _is_complementary_master_item(db, item_code):
+        rows = db.query(
+            PublicCostAPUEquipment.CodPar,
+            PublicCostAPUEquipment.CodIns,
+            PublicCostAPUEquipment.CanIns,
+            PublicCostEquipment.CodEqu,
+            PublicCostEquipment.Descri,
+            PublicCostEquipment.CosDia,
+        ).join(
+            _PUBLIC_COST_EQ_TBL,
+            PublicCostAPUEquipment.CodIns == PublicCostEquipment.CodEqu,
+        ).filter(PublicCostAPUEquipment.CodPar == item_code).all()
+        return [
+            (
+                CostAPUEquipment(CodPar=r.CodPar, CodIns=r.CodIns, CanIns=r.CanIns),
+                CostEquipment(CodEqu=r.CodEqu, Descri=r.Descri, CosDia=r.CosDia),
+            )
+            for r in rows
+        ]
     return db.query(CostAPUEquipment, CostEquipment)\
         .join(CostEquipment, CostAPUEquipment.CodIns == CostEquipment.CodEqu)\
         .filter(CostAPUEquipment.CodPar == item_code).all()
 
+
 def get_apu_labors(db: Session, item_code: str):
+    if _is_complementary_master_item(db, item_code):
+        rows = db.query(
+            PublicCostAPULabor.CodPar,
+            PublicCostAPULabor.CodIns,
+            PublicCostAPULabor.CanIns,
+            PublicCostLabor.CodMan,
+            PublicCostLabor.Descri,
+            PublicCostLabor.Jornal,
+            PublicCostLabor.Bono,
+        ).join(
+            _PUBLIC_COST_LAB_TBL,
+            PublicCostAPULabor.CodIns == PublicCostLabor.CodMan,
+        ).filter(PublicCostAPULabor.CodPar == item_code).all()
+        return [
+            (
+                CostAPULabor(CodPar=r.CodPar, CodIns=r.CodIns, CanIns=r.CanIns),
+                CostLabor(CodMan=r.CodMan, Descri=r.Descri, Jornal=r.Jornal, Bono=r.Bono),
+            )
+            for r in rows
+        ]
     return db.query(CostAPULabor, CostLabor)\
         .join(CostLabor, CostAPULabor.CodIns == CostLabor.CodMan)\
         .filter(CostAPULabor.CodPar == item_code).all()

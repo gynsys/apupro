@@ -10,8 +10,8 @@ const AnimatedOutroCTA: React.FC<{
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const enterStart = 0.6 * fps;
-  const enterEnd = 1.15 * fps;
+  const enterStart = 0.35 * fps;
+  const enterEnd = 0.8 * fps;
   const pulse = 1 + 0.025 * Math.sin(((frame - enterEnd) / fps) * Math.PI * 2.2);
   const scale =
     frame < enterEnd
@@ -163,7 +163,7 @@ const SceneV2OutroInner = ({
             fontWeight: 600,
             color: "#475569",
             textAlign: "center",
-            opacity: interpolate(frame, [1.2 * fps, 1.7 * fps], [0, 1], {
+            opacity: interpolate(frame, [0.85 * fps, 1.25 * fps], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
             }),

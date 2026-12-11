@@ -23,6 +23,7 @@ from app.schemas.costbase import (
 from app.crud.crud_costbase import (
     normalize_covenin_code,
     get_items_paginated,
+    get_catalog_total_count,
     get_item_by_code,
     get_item_by_code_or_covpar,
     get_apu_materials,
@@ -39,7 +40,7 @@ from app.api.v1.endpoints.costbase.common import (
 
 router = APIRouter()
 
-_CATALOG_STATS_CACHE: Dict[str, Any] = {"ts": 0.0, "total_items": 16859}
+_CATALOG_STATS_CACHE: Dict[str, Dict[str, Any]] = {}
 _CATALOG_STATS_TTL_SEC: float = 600.0
 
 
@@ -54,20 +55,20 @@ def get_catalog_stats(
         return {"total_items": 0, "specialties": 13, "database_id": clean_db}
 
     now = time.monotonic()
-    if clean_db == "master" and (now - float(_CATALOG_STATS_CACHE.get("ts", 0.0))) < _CATALOG_STATS_TTL_SEC:
+    cached = _CATALOG_STATS_CACHE.get(clean_db)
+    if cached and (now - float(cached.get("ts", 0.0))) < _CATALOG_STATS_TTL_SEC:
         return {
-            "total_items": int(_CATALOG_STATS_CACHE["total_items"]),
+            "total_items": int(cached["total_items"]),
             "specialties": 13,
-            "database_id": "master",
+            "database_id": clean_db,
         }
     try:
         set_schema_for_db(db, clean_db)
-        total_items = int(db.query(func.count(CostItem.CodPar)).scalar() or 0)
-        if clean_db == "master" and total_items > 0:
-            _CATALOG_STATS_CACHE["ts"] = now
-            _CATALOG_STATS_CACHE["total_items"] = total_items
+        total_items = get_catalog_total_count(db, clean_db)
+        if total_items > 0:
+            _CATALOG_STATS_CACHE[clean_db] = {"ts": now, "total_items": total_items}
     except Exception:
-        total_items = int(_CATALOG_STATS_CACHE.get("total_items", 16859)) if clean_db == "master" else 0
+        total_items = int((cached or {}).get("total_items", 16859 if clean_db == "master" else 0))
     return {
         "total_items": total_items,
         "specialties": 13,

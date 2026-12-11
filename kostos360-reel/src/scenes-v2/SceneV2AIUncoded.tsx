@@ -190,21 +190,21 @@ const SceneV2AIUncodedInner = ({
             title="Describe cualquier partida nueva"
             detail="Incluso partidas especiales fuera de catálogo"
             icon={<Sparkles size={36} color="#fbbf24" />}
-            delaySeconds={1.0}
+            delaySeconds={0.75}
           />
           <AnimatedAIStep
             stepNumber="02"
             title="Modelos de IA entrenados"
             detail="Especializados en ingeniería civil y normativa COVENIN"
             icon={<Cpu size={36} color="#60a5fa" />}
-            delaySeconds={1.75}
+            delaySeconds={1.25}
           />
           <AnimatedAIStep
             stepNumber="03"
             title="APU completo con insumos reales"
             detail="Materiales, equipos y cuadrillas calibradas en segundos"
             icon={<Layers size={36} color="#34d399" />}
-            delaySeconds={2.5}
+            delaySeconds={1.75}
           />
         </div>
       </div>
