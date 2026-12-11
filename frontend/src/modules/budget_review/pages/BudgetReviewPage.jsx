@@ -558,8 +558,6 @@ export default function BudgetReviewPage() {
     if (count) {
       return `${dbItem.name} (${Number(count).toLocaleString('es-VE')} partidas)`;
     }
-    if (dbItem.id === 'base_agosto') return 'Base Agosto (12.652 partidas)';
-    if (dbItem.id === 'master') return `${dbItem.name || 'Base Maestra'} (18.880 partidas)`;
     return dbItem.name || dbItem.id;
   };
 
