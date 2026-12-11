@@ -80,7 +80,10 @@ const Cost360SearchBar = ({
       <div className="border border-slate-300/80 rounded-xl bg-white/70 overflow-hidden shadow-2xs transition-all">
         <button
           type="button"
-          onClick={() => setCategoriesOpen(prev => !prev)}
+          onClick={() => {
+            if (window.matchMedia('(min-width: 640px)').matches) return;
+            setCategoriesOpen(prev => !prev);
+          }}
           className="w-full flex items-center justify-between px-3 sm:px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100/60 transition-colors cursor-pointer select-none"
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -118,12 +121,12 @@ const Cost360SearchBar = ({
             
             {/* Indicador claro y visible de Recoger / Explorar */}
             {categoriesOpen ? (
-              <span className="text-[11px] font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors">
+              <span className="sm:hidden text-[11px] font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors">
                 <ChevronUp size={14} className="text-amber-800" />
                 <span>Recoger</span>
               </span>
             ) : (
-              <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors">
+              <span className="sm:hidden text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors">
                 <ChevronDown size={14} className="text-slate-500" />
                 <span>Explorar</span>
               </span>
@@ -131,8 +134,7 @@ const Cost360SearchBar = ({
           </div>
         </button>
 
-        {categoriesOpen && (
-          <div className="p-3 border-t border-slate-200 bg-slate-50/90 flex flex-col gap-2.5 max-h-[48vh] sm:max-h-none overflow-y-auto overscroll-contain animate-in fade-in duration-150">
+        <div className={`${categoriesOpen ? 'flex' : 'hidden'} sm:flex p-3 border-t border-slate-200 bg-slate-50/90 flex-col gap-2.5 max-h-[48vh] sm:max-h-none overflow-y-auto overscroll-contain animate-in fade-in duration-150`}>
             {/* Barra superior de acción rápida para ver partidas inmediatamente en mobile */}
             <div className="sm:hidden flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
               <span className="text-[11px] font-bold text-amber-950 truncate">
@@ -291,7 +293,6 @@ const Cost360SearchBar = ({
               </div>
             </div>
           </div>
-        )}
       </div>
 
       {/* Barra de Búsqueda Principal y Selectores */}

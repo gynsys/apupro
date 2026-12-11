@@ -347,10 +347,29 @@ def _build_costitem_filters(
                 )
             else:
                 filters.append(
-                    or_(
-                        model_cls.CovPar.ilike(f"{clean_cov}%"),
-                        func.replace(model_cls.CovPar, '.', '').ilike(f"{clean_cov}%"),
-                        model_cls.CodPar.ilike(f"{clean_cov}%"),
+                    and_(
+                        or_(
+                            model_cls.CovPar.ilike(f"{clean_cov}%"),
+                            func.replace(model_cls.CovPar, '.', '').ilike(f"{clean_cov}%"),
+                            and_(
+                                or_(
+                                    model_cls.CovPar.is_(None),
+                                    func.trim(model_cls.CovPar) == "",
+                                    func.upper(model_cls.CovPar).like("%S/C%"),
+                                    func.upper(model_cls.CovPar).like("%S/N%"),
+                                    func.upper(model_cls.CovPar).like("%SIN COD%"),
+                                ),
+                                model_cls.CodPar.ilike(f"{clean_cov}%"),
+                            ),
+                        ),
+                        or_(model_cls.Categoria.is_(None), model_cls.Categoria != "RA"),
+                        or_(
+                            model_cls.CovPar.is_(None),
+                            and_(
+                                ~model_cls.CovPar.ilike("%RA"),
+                                ~model_cls.CovPar.ilike("RA%"),
+                            ),
+                        ),
                     )
                 )
 
