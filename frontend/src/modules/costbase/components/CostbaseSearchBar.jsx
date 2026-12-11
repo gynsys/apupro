@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useContext } from 'react';
+import React, { useState, useMemo, useContext } from 'react';
 import { FiSearch } from 'react-icons/fi';
 import { Loader, X, Layers, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import coveninTreeData from '../data/covenin_tree.json';
@@ -33,13 +33,11 @@ const Cost360SearchBar = ({
     return coveninTree.filter(c => !hiddenCategories.includes(c.code));
   }, [coveninTree, hiddenCategories]);
 
-  // Sincronizar el prefijo hacia el padre
-  useEffect(() => {
-    const currentPrefix = selectedPartida || selectedSubcapitulo || selectedCapitulo || selectedTipoObra || '';
+  const applyCategoryPrefix = (nextPrefix) => {
     if (setSearchCovenin) {
-       setSearchCovenin(currentPrefix);
+      setSearchCovenin(nextPrefix);
     }
-  }, [selectedTipoObra, selectedCapitulo, selectedSubcapitulo, selectedPartida, setSearchCovenin]);
+  };
 
   const currentSub = coveninTree.find(c => c.code === selectedTipoObra)?.children?.find(c => c.code === selectedCapitulo)?.children?.find(c => c.code === selectedSubcapitulo);
   const hasFourthLevel = currentSub?.children?.length > 0;
@@ -142,7 +140,10 @@ const Cost360SearchBar = ({
               </span>
               <button
                 type="button"
-                onClick={() => setCategoriesOpen(false)}
+                onClick={() => {
+                  setCategoriesOpen(false);
+                  if (onSearch) onSearch();
+                }}
                 className="px-3 py-1.5 bg-[#4150E7] hover:bg-[#3440C4] text-white font-bold text-xs rounded-xl shadow-xs active:scale-95 transition-all flex items-center gap-1 cursor-pointer shrink-0"
                 title="Recoger filtros y explorar listado de partidas"
               >
@@ -158,10 +159,12 @@ const Cost360SearchBar = ({
                 <select 
                   value={selectedTipoObra}
                   onChange={(e) => {
-                    setSelectedTipoObra(e.target.value);
+                    const nextTipo = e.target.value;
+                    setSelectedTipoObra(nextTipo);
                     setSelectedCapitulo('');
                     setSelectedSubcapitulo('');
                     setSelectedPartida('');
+                    applyCategoryPrefix(nextTipo);
                   }}
                   className="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs transition-colors hover:border-[#324ADD] focus:outline-none focus:border-[#324ADD] focus:ring-2 focus:ring-[#324ADD]/20 cursor-pointer"
                 >
@@ -176,9 +179,11 @@ const Cost360SearchBar = ({
                 <select 
                   value={selectedCapitulo}
                   onChange={(e) => {
-                    setSelectedCapitulo(e.target.value);
+                    const nextCap = e.target.value;
+                    setSelectedCapitulo(nextCap);
                     setSelectedSubcapitulo('');
                     setSelectedPartida('');
+                    applyCategoryPrefix(nextCap || selectedTipoObra || '');
                   }}
                   disabled={!selectedTipoObra}
                   className="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs transition-colors hover:border-[#324ADD] focus:outline-none focus:border-[#324ADD] focus:ring-2 focus:ring-[#324ADD]/20 disabled:opacity-50 cursor-pointer"
@@ -197,6 +202,7 @@ const Cost360SearchBar = ({
                     const nextSub = e.target.value;
                     setSelectedSubcapitulo(nextSub);
                     setSelectedPartida('');
+                    applyCategoryPrefix(nextSub || selectedCapitulo || selectedTipoObra || '');
                     if (nextSub) {
                       const subObj = coveninTree.find(c => c.code === selectedTipoObra)?.children?.find(c => c.code === selectedCapitulo)?.children?.find(s => s.code === nextSub);
                       const hasFourth = subObj?.children?.length > 0;
@@ -220,8 +226,10 @@ const Cost360SearchBar = ({
                 <select 
                   value={selectedPartida}
                   onChange={(e) => {
-                    setSelectedPartida(e.target.value);
-                    if (e.target.value) {
+                    const nextPartida = e.target.value;
+                    setSelectedPartida(nextPartida);
+                    applyCategoryPrefix(nextPartida || selectedSubcapitulo || selectedCapitulo || selectedTipoObra || '');
+                    if (nextPartida) {
                       // Al seleccionar la partida base terminal, se recoge automáticamente para ver el listado
                       setCategoriesOpen(false);
                     }
@@ -270,7 +278,10 @@ const Cost360SearchBar = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => setCategoriesOpen(false)}
+                  onClick={() => {
+                    setCategoriesOpen(false);
+                    if (onSearch) onSearch();
+                  }}
                   className="flex-1 sm:flex-none px-4 py-2 bg-[#4150E7] hover:bg-[#3440C4] text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Recoger selectores para dejar espacio al listado de partidas"
                 >
