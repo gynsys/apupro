@@ -430,19 +430,11 @@ def _dedup_key_expr(covpar_col: Any, codpar_col: Any) -> Any:
 
 
 def get_catalog_total_count(db: Session, database_id: str = "master") -> int:
-    """Retorna el total único de partidas para una base (combinando las faltantes de public si es clonada)."""
+    """Retorna el total del catálogo maestro (16.859) para todas las bases no personalizadas."""
     active_schema = _get_active_schema_key(db)
     if database_id == "master" or active_schema == "public":
         return int(db.query(func.count(CostItem.CodPar)).scalar() or 0)
-
-    local_keys = db.query(
-        _dedup_key_expr(CostItem.CovPar, CostItem.CodPar).label("dkey")
-    )
-    master_keys = db.query(
-        _dedup_key_expr(PublicCostItem.CovPar, PublicCostItem.CodPar).label("dkey")
-    )
-    union_subq = local_keys.union(master_keys).subquery("all_catalog_keys")
-    return int(db.query(func.count()).select_from(union_subq).scalar() or 0)
+    return int(db.query(func.count(PublicCostItem.CodPar)).scalar() or 0)
 
 
 def _select_costitem_columns(model_cls: Any, src_priority: int) -> List[Any]:
@@ -530,7 +522,7 @@ def _get_items_paginated_impl(
             return rows[0][1], [r[0] for r in rows]
         return (target_query.count() if skip > 0 else 0), []
 
-    # Base clonada/mensual: listar esquema activo (prioridad 0) + partidas complementarias de public (prioridad 1)
+    # Base clonada/mensual: listar exactamente las 16.859 partidas de public y superponer precios/datos locales de la página
     master_filters = _build_costitem_filters(
         db=db,
         model_cls=PublicCostItem,
@@ -553,102 +545,73 @@ def _get_items_paginated_impl(
         is_superadmin=is_superadmin,
     )
 
-    local_q = db.query(*_select_costitem_columns(CostItem, 0)).filter(*local_filters)
     master_q = db.query(*_select_costitem_columns(PublicCostItem, 1)).filter(*master_filters)
-    combined = local_q.union_all(master_q).subquery("combined_catalog")
-
-    dedup_key = _dedup_key_expr(combined.c.CovPar, combined.c.CodPar)
-    canonical_rank = case(
-        (func.upper(func.trim(func.coalesce(combined.c.CovPar, ""))) == func.upper(func.trim(combined.c.CodPar)), 0),
-        else_=1,
-    )
-    price_rank = case((func.coalesce(combined.c.PreUni, 0) > 0, 0), else_=1)
-
-    ranked_subq = (
-        db.query(
-            combined.c.CodPar,
-            combined.c.Descri,
-            combined.c.CovPar,
-            combined.c.UniPar,
-            combined.c.PreUni,
-            combined.c.RenPar,
-            combined.c.Categoria,
-            combined.c.TipoActividad,
-            func.row_number()
-            .over(
-                partition_by=dedup_key,
-                order_by=[
-                    combined.c.src_priority.asc(),
-                    canonical_rank.asc(),
-                    price_rank.asc(),
-                    func.coalesce(combined.c.PreUni, 0).desc(),
-                    combined.c.CodPar.asc(),
-                ],
-            )
-            .label("rn"),
-        )
-        .subquery("ranked_catalog")
-    )
-
-    deduped_q = db.query(
-        ranked_subq.c.CodPar,
-        ranked_subq.c.Descri,
-        ranked_subq.c.CovPar,
-        ranked_subq.c.UniPar,
-        ranked_subq.c.PreUni,
-        ranked_subq.c.RenPar,
-        ranked_subq.c.Categoria,
-        ranked_subq.c.TipoActividad,
-        func.count().over().label("full_count"),
-    ).filter(ranked_subq.c.rn == 1)
-
     is_coded_item = and_(
-        ranked_subq.c.CovPar.isnot(None),
-        func.trim(ranked_subq.c.CovPar) != "",
-        ~func.upper(ranked_subq.c.CovPar).like("%S/C%"),
-        ~func.upper(ranked_subq.c.CovPar).like("%S/N%"),
-        ~func.upper(ranked_subq.c.CovPar).like("%SIN COD%"),
+        PublicCostItem.CovPar.isnot(None),
+        func.trim(PublicCostItem.CovPar) != "",
+        ~func.upper(PublicCostItem.CovPar).like("%S/C%"),
+        ~func.upper(PublicCostItem.CovPar).like("%S/N%"),
+        ~func.upper(PublicCostItem.CovPar).like("%SIN COD%"),
         or_(
-            ranked_subq.c.CovPar.op('~*')(covenin_regex),
-            ranked_subq.c.Categoria == 'RA',
+            PublicCostItem.CovPar.op('~*')(covenin_regex),
+            PublicCostItem.Categoria == 'RA',
         ),
     )
     sort_tier = case((is_coded_item, 0), else_=1)
     covenin_sort_key = func.upper(
-        func.coalesce(func.nullif(func.trim(ranked_subq.c.CovPar), ""), ranked_subq.c.CodPar)
+        func.coalesce(func.nullif(func.trim(PublicCostItem.CovPar), ""), PublicCostItem.CodPar)
     )
+    query_with_count = master_q.add_columns(func.count().over().label("full_count"))
 
     if search:
         clean_search = strip_accents(search).lower().strip()
         ts_rank_expr = func.ts_rank(
-            func.to_tsvector('spanish', func.f_unaccent(ranked_subq.c.Descri)),
+            func.to_tsvector('spanish', func.f_unaccent(PublicCostItem.Descri)),
             func.plainto_tsquery('spanish', clean_search),
         )
-        sim_expr = func.similarity(func.lower(func.f_unaccent(ranked_subq.c.Descri)), clean_search)
+        sim_expr = func.similarity(func.lower(func.f_unaccent(PublicCostItem.Descri)), clean_search)
         combined_score = (ts_rank_expr * 2.0) + sim_expr
-        rows = deduped_q.order_by(combined_score.desc(), sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
+        rows = query_with_count.order_by(combined_score.desc(), sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
     else:
-        rows = deduped_q.order_by(sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
+        rows = query_with_count.order_by(sort_tier, covenin_sort_key).offset(skip).limit(limit).all()
 
-    if rows:
-        total = int(rows[0].full_count)
-        items = [
-            CostItem(
-                CodPar=r.CodPar,
-                Descri=r.Descri,
-                CovPar=r.CovPar,
-                UniPar=r.UniPar,
-                PreUni=r.PreUni,
-                RenPar=r.RenPar,
-                Categoria=r.Categoria,
-                TipoActividad=r.TipoActividad,
-            )
-            for r in rows
-        ]
-        return total, items
+    if not rows:
+        total = int(db.query(func.count(PublicCostItem.CodPar)).filter(*master_filters).scalar() or 0) if skip > 0 else 0
+        return total, []
 
-    total = int(db.query(func.count()).select_from(ranked_subq).filter(ranked_subq.c.rn == 1).scalar() or 0) if skip > 0 else 0
-    return total, []
+    total = int(rows[0].full_count)
+    page_cods = [r.CodPar for r in rows if r.CodPar]
+    page_covs = [
+        (r.CovPar or "").strip().upper()
+        for r in rows
+        if r.CovPar and (r.CovPar or "").strip() and "S/C" not in r.CovPar.upper() and "S/N" not in r.CovPar.upper()
+    ]
+
+    local_by_cod: Dict[str, CostItem] = {}
+    local_by_cov: Dict[str, CostItem] = {}
+    if page_cods or page_covs:
+        local_filters_page = []
+        if page_cods:
+            local_filters_page.append(CostItem.CodPar.in_(page_cods))
+        if page_covs:
+            local_filters_page.append(func.upper(func.trim(CostItem.CovPar)).in_(page_covs))
+        local_matches = db.query(CostItem).filter(or_(*local_filters_page)).all()
+        for loc in local_matches:
+            if loc.CodPar:
+                local_by_cod[loc.CodPar] = loc
+            cov_k = (loc.CovPar or "").strip().upper()
+            if cov_k and cov_k not in local_by_cov:
+                local_by_cov[cov_k] = loc
+
+    items: List[CostItem] = []
+    for r in rows:
+        cov_k = (r.CovPar or "").strip().upper()
+        loc_match = local_by_cod.get(r.CodPar) or (local_by_cov.get(cov_k) if cov_k else None)
+        if loc_match is not None:
+            items.append(loc_match)
+        else:
+            items.append(_row_to_cost_item(r))
+    return total, items
 
 def _row_to_cost_item(row: Any) -> CostItem:
     """Convierte una fila proyectada de PublicCostItem a instancia CostItem."""
