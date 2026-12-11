@@ -1289,7 +1289,7 @@ export default function BudgetReviewPage() {
                 Esperando selección de presupuesto
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
-                El Revisor compara precios unitarios, rendimientos, mano de obra y recetas APU contra la base de referencia seleccionada (<strong>{getDatabaseLabel(selectedDbId)}</strong>) sin modificar su archivo original. Seleccione cómo desea comenzar:
+                El Revisor compara precios unitarios, rendimientos, mano de obra y la estructura de los APUs contra la base de datos seleccionada, sin modificar su archivo original. Seleccione cómo desea comenzar:
               </p>
             </div>
 
