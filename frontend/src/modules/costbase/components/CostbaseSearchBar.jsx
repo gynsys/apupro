@@ -285,7 +285,7 @@ const Cost360SearchBar = ({
 
       {/* Barra de Búsqueda Principal y Selectores */}
       <form onSubmit={(e) => { e.preventDefault(); if(onSearch) onSearch(); }} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:flex-1 sm:min-w-0">
           <div className="relative w-28 sm:w-[150px] shrink-0">
             <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3.5 flex items-center pointer-events-none">
               <FiSearch className="text-slate-400 text-xs sm:text-sm" />
@@ -341,7 +341,7 @@ const Cost360SearchBar = ({
         </div>
 
         {/* Búsqueda Inversa Toggles */}
-        <div className="flex items-center justify-between sm:justify-start gap-3 shrink-0 px-1 text-xs whitespace-nowrap pt-0.5 sm:pt-0">
+        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 px-1 text-xs whitespace-nowrap pt-0.5 sm:pt-0 w-full sm:w-auto sm:ml-auto">
           <span className="text-slate-600 font-medium text-[11px] sm:text-xs">Buscar por:</span>
           
           <label className="flex items-center cursor-pointer gap-1.5">
