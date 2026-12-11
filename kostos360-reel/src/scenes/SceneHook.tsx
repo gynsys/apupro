@@ -173,9 +173,11 @@ const SceneHookInner = ({
               fontWeight: 700,
               letterSpacing: "0.06em",
               color: "#fca5a5",
-              opacity: interpolate(frame, [0, 0.35 * fps], [0, 1], {
+              scale: interpolate(frame, [0, 0.35 * fps], [0.94, 1], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
+                easing: Easing.spring({ damping: 16, stiffness: 170 }),
+                output: "perceptual-scale",
               }),
             }}
           >
@@ -192,15 +194,15 @@ const SceneHookInner = ({
               letterSpacing: "-0.01em",
               color: "#ffffff",
               textTransform: "uppercase",
-              opacity: interpolate(frame, [0.1 * fps, 0.55 * fps], [0, 1], {
+              opacity: interpolate(frame, [0, 0.35 * fps], [0.85, 1], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
                 easing: Easing.bezier(0.16, 1, 0.3, 1),
               }),
-              translate: interpolate(frame, [0.1 * fps, 0.6 * fps], ["0px 48px", "0px 0px"], {
+              translate: interpolate(frame, [0, 0.45 * fps], ["0px 18px", "0px 0px"], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
-                easing: Easing.spring({ damping: 18, stiffness: 150 }),
+                easing: Easing.spring({ damping: 18, stiffness: 160 }),
               }),
             }}
           >

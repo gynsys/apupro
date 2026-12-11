@@ -6,11 +6,11 @@ const CenterOutLogoReveal: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Phase 1: 0s -> 2.8s enter from center & hold; 2.8s -> 3.3s fade/scale out
-  const enterScale = interpolate(frame, [0, 0.75 * fps], [0, 1], {
+  // Phase 1: visible immediately at frame 0 expanding from center -> hold -> 2.75s-3.25s fade out
+  const enterScale = interpolate(frame, [0, 0.7 * fps], [0.55, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
-    easing: Easing.spring({ damping: 14, stiffness: 140 }),
+    easing: Easing.spring({ damping: 14, stiffness: 145 }),
     output: "perceptual-scale",
   });
 
@@ -21,24 +21,19 @@ const CenterOutLogoReveal: React.FC = () => {
     output: "perceptual-scale",
   });
 
-  const enterOpacity = interpolate(frame, [0, 0.35 * fps], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
   const exitOpacity = interpolate(frame, [2.75 * fps, 3.25 * fps], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  const wordmarkSpread = interpolate(frame, [0.35 * fps, 0.95 * fps], [0.78, 1], {
+  const wordmarkSpread = interpolate(frame, [0, 0.75 * fps], [0.72, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.spring({ damping: 16, stiffness: 150 }),
     output: "perceptual-scale",
   });
 
-  const haloScale = interpolate(frame, [0, 1.1 * fps], [0.2, 1.25], {
+  const haloScale = interpolate(frame, [0, 1.0 * fps], [0.45, 1.3], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
@@ -46,7 +41,7 @@ const CenterOutLogoReveal: React.FC = () => {
   });
 
   const haloOpacity =
-    interpolate(frame, [0, 0.4 * fps, 1.3 * fps], [0, 0.35, 0], {
+    interpolate(frame, [0, 0.35 * fps, 1.2 * fps], [0.45, 0.35, 0], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     }) * exitOpacity;
@@ -61,7 +56,7 @@ const CenterOutLogoReveal: React.FC = () => {
         alignItems: "center",
         justifyContent: "center",
         gap: 32,
-        opacity: enterOpacity * exitOpacity,
+        opacity: exitOpacity,
         scale: frame < 2.75 * fps ? enterScale : exitScale,
         pointerEvents: "none",
       }}
