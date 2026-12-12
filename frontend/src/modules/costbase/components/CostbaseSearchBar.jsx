@@ -76,6 +76,105 @@ const Cost360SearchBar = ({
 
   return (
     <div className="flex flex-col gap-2.5">
+      {/* Barra de Búsqueda Principal y Selectores */}
+      <form onSubmit={(e) => { e.preventDefault(); if(onSearch) onSearch(); }} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:flex-1 sm:min-w-0">
+          <div className="relative w-28 sm:w-[150px] shrink-0">
+            <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3.5 flex items-center pointer-events-none">
+              <FiSearch className="text-slate-400 text-xs sm:text-sm" />
+            </div>
+            <input
+              type="text"
+              className="block w-full pl-7 sm:pl-9 pr-2 sm:pr-3 py-1.5 sm:py-2 rounded-xl text-xs placeholder:text-[11px] sm:placeholder:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all font-medium"
+              style={{
+                background: 'rgba(255,255,255,0.85)',
+                border: '1.5px solid #cbd5e1',
+                boxShadow: 'inset 0 1px 3px rgba(80,100,200,0.05)',
+              }}
+              placeholder="Cód. COVENIN"
+              value={searchCovenin}
+              onChange={(e) => setSearchCovenin(e.target.value)}
+            />
+          </div>
+
+          <div className="relative flex-1 min-w-0">
+            <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3.5 flex items-center pointer-events-none">
+              <FiSearch className="text-slate-400 text-xs sm:text-sm" />
+            </div>
+            <input
+              type="text"
+              className="block w-full pl-7 sm:pl-9 pr-7 sm:pr-8 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all font-medium"
+              style={{
+                background: 'rgba(255,255,255,0.85)',
+                border: '1.5px solid #cbd5e1',
+                boxShadow: 'inset 0 1px 3px rgba(80,100,200,0.05)',
+              }}
+              placeholder="Ej: excavación a maquina..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <div className="absolute inset-y-0 right-0 pr-2 flex items-center gap-1">
+              {isSearching && (
+                <div className="text-blue-500 pointer-events-none">
+                  <Loader className="animate-spin" size={14} />
+                </div>
+              )}
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200/60 transition-colors"
+                  title="Limpiar búsqueda"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Búsqueda Inversa Toggles */}
+        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 px-1 text-xs whitespace-nowrap pt-0.5 sm:pt-0 w-full sm:w-auto sm:ml-auto">
+          <span className="text-slate-600 font-medium text-[11px] sm:text-xs">Buscar por:</span>
+          
+          <button
+            type="button"
+            role="switch"
+            aria-checked={searchDesc}
+            onClick={() => {
+              setSearchDesc(true);
+              setSearchInsumos(false);
+            }}
+            className="flex items-center cursor-pointer gap-1.5"
+            title="Busca en la descripción de la partida"
+          >
+            <div className="relative pointer-events-none">
+              <div className={`block w-6 h-[15px] sm:w-7 sm:h-[17px] rounded-full transition-colors ${searchDesc ? 'bg-blue-500' : 'bg-slate-300'}`}></div>
+              <div className={`absolute left-[2px] top-[2px] bg-white w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-full transition-transform ${searchDesc ? 'transform translate-x-[9px] sm:translate-x-[11px]' : ''}`}></div>
+            </div>
+            <span className="text-slate-700 select-none font-medium text-[11px] sm:text-xs">Descripción</span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={searchInsumos}
+            onClick={() => {
+              setSearchInsumos(true);
+              setSearchDesc(false);
+            }}
+            className="flex items-center cursor-pointer gap-1.5"
+            title="Busca dentro de los Materiales, Equipos y Mano de Obra de las partidas"
+          >
+            <div className="relative pointer-events-none">
+              <div className={`block w-6 h-[15px] sm:w-7 sm:h-[17px] rounded-full transition-colors ${searchInsumos ? 'bg-emerald-500' : 'bg-slate-300'}`}></div>
+              <div className={`absolute left-[2px] top-[2px] bg-white w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-full transition-transform ${searchInsumos ? 'transform translate-x-[9px] sm:translate-x-[11px]' : ''}`}></div>
+            </div>
+            <span className="text-slate-700 select-none font-medium text-[11px] sm:text-xs">Materiales</span>
+          </button>
+        </div>
+      </form>
+
       {/* Acordeón para Filtros COVENIN (Tipo de Obra, Capítulo, etc.) */}
       <div className="border border-slate-300/80 rounded-xl bg-white/70 overflow-hidden shadow-2xs transition-all">
         <button
@@ -294,105 +393,6 @@ const Cost360SearchBar = ({
             </div>
           </div>
       </div>
-
-      {/* Barra de Búsqueda Principal y Selectores */}
-      <form onSubmit={(e) => { e.preventDefault(); if(onSearch) onSearch(); }} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <div className="flex items-center gap-2 w-full sm:flex-1 sm:min-w-0">
-          <div className="relative w-28 sm:w-[150px] shrink-0">
-            <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3.5 flex items-center pointer-events-none">
-              <FiSearch className="text-slate-400 text-xs sm:text-sm" />
-            </div>
-            <input
-              type="text"
-              className="block w-full pl-7 sm:pl-9 pr-2 sm:pr-3 py-1.5 sm:py-2 rounded-xl text-xs placeholder:text-[11px] sm:placeholder:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all font-medium"
-              style={{
-                background: 'rgba(255,255,255,0.85)',
-                border: '1.5px solid #cbd5e1',
-                boxShadow: 'inset 0 1px 3px rgba(80,100,200,0.05)',
-              }}
-              placeholder="Cód. COVENIN"
-              value={searchCovenin}
-              onChange={(e) => setSearchCovenin(e.target.value)}
-            />
-          </div>
-
-          <div className="relative flex-1 min-w-0">
-            <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3.5 flex items-center pointer-events-none">
-              <FiSearch className="text-slate-400 text-xs sm:text-sm" />
-            </div>
-            <input
-              type="text"
-              className="block w-full pl-7 sm:pl-9 pr-7 sm:pr-8 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all font-medium"
-              style={{
-                background: 'rgba(255,255,255,0.85)',
-                border: '1.5px solid #cbd5e1',
-                boxShadow: 'inset 0 1px 3px rgba(80,100,200,0.05)',
-              }}
-              placeholder="Ej: excavación a maquina..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <div className="absolute inset-y-0 right-0 pr-2 flex items-center gap-1">
-              {isSearching && (
-                <div className="text-blue-500 pointer-events-none">
-                  <Loader className="animate-spin" size={14} />
-                </div>
-              )}
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200/60 transition-colors"
-                  title="Limpiar búsqueda"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Búsqueda Inversa Toggles */}
-        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 px-1 text-xs whitespace-nowrap pt-0.5 sm:pt-0 w-full sm:w-auto sm:ml-auto">
-          <span className="text-slate-600 font-medium text-[11px] sm:text-xs">Buscar por:</span>
-          
-          <button
-            type="button"
-            role="switch"
-            aria-checked={searchDesc}
-            onClick={() => {
-              setSearchDesc(true);
-              setSearchInsumos(false);
-            }}
-            className="flex items-center cursor-pointer gap-1.5"
-            title="Busca en la descripción de la partida"
-          >
-            <div className="relative pointer-events-none">
-              <div className={`block w-6 h-[15px] sm:w-7 sm:h-[17px] rounded-full transition-colors ${searchDesc ? 'bg-blue-500' : 'bg-slate-300'}`}></div>
-              <div className={`absolute left-[2px] top-[2px] bg-white w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-full transition-transform ${searchDesc ? 'transform translate-x-[9px] sm:translate-x-[11px]' : ''}`}></div>
-            </div>
-            <span className="text-slate-700 select-none font-medium text-[11px] sm:text-xs">Descripción</span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={searchInsumos}
-            onClick={() => {
-              setSearchInsumos(true);
-              setSearchDesc(false);
-            }}
-            className="flex items-center cursor-pointer gap-1.5"
-            title="Busca dentro de los Materiales, Equipos y Mano de Obra de las partidas"
-          >
-            <div className="relative pointer-events-none">
-              <div className={`block w-6 h-[15px] sm:w-7 sm:h-[17px] rounded-full transition-colors ${searchInsumos ? 'bg-emerald-500' : 'bg-slate-300'}`}></div>
-              <div className={`absolute left-[2px] top-[2px] bg-white w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-full transition-transform ${searchInsumos ? 'transform translate-x-[9px] sm:translate-x-[11px]' : ''}`}></div>
-            </div>
-            <span className="text-slate-700 select-none font-medium text-[11px] sm:text-xs">Materiales</span>
-          </button>
-        </div>
-      </form>
     </div>
   );
 };
