@@ -81,3 +81,6 @@ graphify-out/
 .qwen_backups/
 # Build temp artifacts
 /temp/vitebuild/
+
+# Local browser/QA temp artifacts
+/temp/
