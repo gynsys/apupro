@@ -2,7 +2,7 @@ import React from 'react';
 import { FileSpreadsheet, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export default function ExportModal({ closeActive, onClose }) {
+export default function ExportModal({ closeActive, confirmActive, exporting, exported, onClose }) {
   return (
     <motion.div
       className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/45 px-4 backdrop-blur-[2px]"
@@ -57,12 +57,35 @@ export default function ExportModal({ closeActive, onClose }) {
           </div>
         </div>
 
+        {(exporting || exported) && (
+          <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
+            <div className="mb-1 flex items-center justify-between text-[8px] font-semibold text-emerald-800">
+              <span>{exported ? 'Archivo creado' : 'Generando archivo Excel...'}</span>
+              <span>{exported ? '100%' : '72%'}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-emerald-100">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-700"
+                style={{ width: exported ? '100%' : '72%' }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[9px] font-semibold text-slate-500">
             Cancelar
           </button>
-          <button type="button" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[9px] font-bold text-white shadow-sm">
-            Exportar
+          <button
+            type="button"
+            data-demo-target="export-confirm"
+            className={`rounded-lg px-3 py-1.5 text-[9px] font-bold shadow-sm transition-all ${
+              confirmActive
+                ? 'bg-emerald-500 text-white ring-2 ring-emerald-200'
+                : 'bg-emerald-600 text-white'
+            }`}
+          >
+            {exporting || exported ? 'Exportando...' : 'Exportar'}
           </button>
         </div>
       </motion.div>

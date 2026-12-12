@@ -4,6 +4,7 @@ import DemoChrome from './DemoChrome';
 import AnimatedCursor from './AnimatedCursor';
 import ExportModal from './ExportModal';
 import RealScreenshot from './RealScreenshot';
+import SimulatedExcel, { DownloadToast } from './SimulatedExcel';
 import ApuScreen from './screens/ApuScreen';
 
 const asset = (name) => `${import.meta.env.BASE_URL}preview/${name}`;
@@ -17,8 +18,11 @@ const PHASES = [
   { id: 'apu', duration: 2600 },
   { id: 'apu-scroll', duration: 1400 },
   { id: 'export-click', duration: 750 },
-  { id: 'modal', duration: 2200 },
-  { id: 'close-click', duration: 750 },
+  { id: 'modal', duration: 1300 },
+  { id: 'export-confirm', duration: 650 },
+  { id: 'export-progress', duration: 1400 },
+  { id: 'file-created', duration: 1100 },
+  { id: 'excel-open', duration: 2400 },
   { id: 'rewind', duration: 900 },
 ];
 
@@ -26,7 +30,7 @@ const CURSOR_TARGETS = {
   'budget-click': 'budget-1',
   'partida-click': 'partida-gear',
   'export-click': 'export',
-  'close-click': 'close',
+  'export-confirm': 'export-confirm',
 };
 
 const CURSOR_POSITIONS = {
@@ -38,12 +42,15 @@ const CURSOR_POSITIONS = {
   apu: { x: 77, y: 64 },
   'apu-scroll': { x: 78, y: 67 },
   'export-click': { x: 84, y: 10 },
-  modal: { x: 69, y: 45 },
-  'close-click': { x: 75, y: 27 },
+  modal: { x: 69, y: 64 },
+  'export-confirm': { x: 69, y: 64 },
+  'export-progress': { x: 78, y: 35 },
+  'file-created': { x: 80, y: 35 },
+  'excel-open': { x: 78, y: 30 },
   rewind: { x: 78, y: 35 },
 };
 
-const CLICK_PHASES = new Set(['budget-click', 'partida-click', 'export-click', 'close-click']);
+const CLICK_PHASES = new Set(['budget-click', 'partida-click', 'export-click', 'export-confirm']);
 
 function screenForPhase(phase) {
   if (phase === 'budgets' || phase === 'budget-click' || phase === 'rewind') return 'budgets';
@@ -63,7 +70,10 @@ export default function AnimatedPreview() {
 
   const phase = PHASES[phaseIndex].id;
   const screen = screenForPhase(phase);
-  const showModal = !modalDismissed && (manualModal || phase === 'modal' || phase === 'close-click');
+  const isExportFlow = phase === 'modal' || phase === 'export-confirm' || phase === 'export-progress';
+  const showModal = !modalDismissed && (manualModal || isExportFlow);
+  const showExcel = phase === 'excel-open';
+  const showDownload = phase === 'file-created';
 
   const updateCursorPosition = useCallback(() => {
     const fallback = CURSOR_POSITIONS[phase];
@@ -113,8 +123,8 @@ export default function AnimatedPreview() {
   }, [isInView]);
 
   useEffect(() => {
-    if (phase !== 'modal' && phase !== 'close-click') setModalDismissed(false);
-  }, [phase]);
+    if (!isExportFlow) setModalDismissed(false);
+  }, [phase, isExportFlow]);
 
   useEffect(() => {
     if (prefersReducedMotion || !isInView) return undefined;
@@ -186,7 +196,10 @@ export default function AnimatedPreview() {
           <AnimatePresence>
             {showModal && (
               <ExportModal
-                closeActive={phase === 'close-click'}
+                closeActive={false}
+                confirmActive={phase === 'export-confirm'}
+                exporting={phase === 'export-progress'}
+                exported={false}
                 onClose={() => {
                   setManualModal(false);
                   setModalDismissed(true);
@@ -195,7 +208,15 @@ export default function AnimatedPreview() {
             )}
           </AnimatePresence>
 
-          {screen === 'apu' && (
+          <AnimatePresence>
+            {showDownload && <DownloadToast phase={phase} />}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {showExcel && <SimulatedExcel />}
+          </AnimatePresence>
+
+          {screen === 'apu' && !showExcel && phase !== 'export-progress' && phase !== 'file-created' && (
             <AnimatedCursor
               position={cursorPosition}
               visible={phase !== 'rewind'}
