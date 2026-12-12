@@ -79,3 +79,5 @@ graphify-out/
 
 # Qwen local agent backups
 .qwen_backups/
+# Build temp artifacts
+/temp/vitebuild/
