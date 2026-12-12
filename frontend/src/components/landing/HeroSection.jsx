@@ -1,9 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { getCatalogStats } from '../../modules/costbase/services/costbaseService';
+import { SiteConfigContext } from '../../App';
+import coveninTreeData from '../../modules/costbase/data/covenin_tree.json';
 
 export default function HeroSection({ onLoginClick }) {
-  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, specialties: 13 });
+  const [catalogStats, setCatalogStats] = useState({ total_items: 16859 });
+  const { config } = useContext(SiteConfigContext);
+  const activeSpecialtiesCount = coveninTreeData.filter(
+    (category) => !(config?.hiddenCategories || []).includes(category.code)
+  ).length;
 
   useEffect(() => {
     let active = true;
@@ -12,7 +18,6 @@ export default function HeroSection({ onLoginClick }) {
         if (active && data?.total_items) {
           setCatalogStats({
             total_items: Number(data.total_items),
-            specialties: Number(data.specialties || 13),
           });
         }
       })
@@ -37,7 +42,7 @@ export default function HeroSection({ onLoginClick }) {
           <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-sm mb-6 sm:mb-8 animate-fade-in">
             <span className="flex h-2 w-2 rounded-full bg-blue-500 animate-pulse shrink-0" />
             <span className="text-xs sm:text-sm font-medium text-slate-300">
-              Catálogo maestro más completo de Venezuela · {formattedTotal} partidas APU en {catalogStats.specialties} especialidades
+              Catálogo maestro más completo de Venezuela · {formattedTotal} partidas APU en {activeSpecialtiesCount} especialidades
             </span>
           </div>
           
@@ -76,7 +81,7 @@ export default function HeroSection({ onLoginClick }) {
               <div className="text-xs sm:text-sm text-slate-300 font-medium mt-0.5">Partidas APU únicas</div>
             </div>
             <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 backdrop-blur-sm">
-              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 tabular-nums">{catalogStats.specialties}</div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 tabular-nums">{activeSpecialtiesCount}</div>
               <div className="text-xs sm:text-sm text-slate-300 font-medium mt-0.5">Especialidades</div>
             </div>
             <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 backdrop-blur-sm">

@@ -6,6 +6,7 @@ import cost360Service from '../services/cost360Service';
 import { getCatalogStats } from '../services/costbaseService';
 import { cost360DatabaseService } from '../../../services/cost360DatabaseService';
 import { SiteConfigContext } from '../../../App';
+import coveninTreeData from '../data/covenin_tree.json';
 import { useDatabaseContext } from '../../../contexts/DatabaseContext';
 import CatalogResourceTab from '../components/CatalogResourceTab';
 import Cost360SearchBar from '../components/Cost360SearchBar';
@@ -39,6 +40,10 @@ const Cost360Dashboard = () => {
   
   const navigate = useNavigate();
   const { config } = useContext(SiteConfigContext);
+  const activeSpecialtiesCount = React.useMemo(() => {
+    const hidden = new Set(config?.hiddenCategories || []);
+    return coveninTreeData.filter((category) => !hidden.has(category.code)).length;
+  }, [config?.hiddenCategories]);
   const { databases: contextDatabases = [] } = useDatabaseContext() || {};
   const availableDatabases = contextDatabases.length > 0 ? contextDatabases : databases;
   const activeDbMeta = availableDatabases.find((d) => d.id === selectedDatabase);
@@ -99,7 +104,7 @@ const Cost360Dashboard = () => {
     autoSearch: true
   });
 
-  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, specialties: 13, database_id: 'master' });
+  const [catalogStats, setCatalogStats] = useState({ total_items: 16859, database_id: 'master' });
 
   useEffect(() => {
     let active = true;
@@ -113,7 +118,6 @@ const Cost360Dashboard = () => {
         if (active && typeof data?.total_items === 'number') {
           setCatalogStats({
             total_items: Number(data.total_items),
-            specialties: Number(data.specialties || 13),
             database_id: data.database_id || selectedDatabase,
           });
         }
@@ -233,7 +237,7 @@ const Cost360Dashboard = () => {
                   <span className="font-bold text-blue-700">
                     {Number(activeCatalogCount || 0).toLocaleString('es-VE')} partidas APU
                   </span>{' '}
-                  en <span className="font-bold text-indigo-700">{catalogStats.specialties} especialidades</span>
+                  en <span className="font-bold text-indigo-700">{activeSpecialtiesCount} especialidades</span>
                 </>
               ) : selectedDatabase === 'personalizada' ? (
                 <>
