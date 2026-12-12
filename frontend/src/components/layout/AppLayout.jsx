@@ -2,7 +2,8 @@ import React, { useState, useContext, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Layout, LogOut, Menu, X, Home, Settings,
-  FileText, Database, Server, Cpu, ChevronRight, Copy, Calculator, ShieldAlert
+  FileText, Database, Server, Cpu, ChevronRight, Copy, Calculator, ShieldAlert,
+  LogIn, UserPlus
 } from 'lucide-react';
 import { FaTools, FaFileUpload } from 'react-icons/fa';
 import { AuthContext } from '../../context/AuthContext';
@@ -359,16 +360,20 @@ export default function AppLayout() {
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              aria-label="Iniciar sesión"
+              className="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
             >
-              Iniciar sesión
+              <LogIn size={18} className="sm:hidden" />
+              <span className="hidden sm:inline">Iniciar sesión</span>
             </button>
             <button
               type="button"
               onClick={() => openAuthModal('register')}
-              className="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition-colors cursor-pointer"
+              aria-label="Crear cuenta gratis"
+              className="p-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition-colors cursor-pointer"
             >
-              Crear cuenta gratis
+              <UserPlus size={18} className="sm:hidden" />
+              <span className="hidden sm:inline">Crear cuenta gratis</span>
             </button>
           </div>
         )}
