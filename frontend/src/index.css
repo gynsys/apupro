@@ -164,6 +164,18 @@ html, body {
 }
 
 /* --- TARJETAS DE PRESUPUESTO ÁMBAR --- */
+/* Unifica los bordes internos del panel de búsqueda con el borde de la tarjeta de presupuesto */
+.catalog-search-panel :where(input, select, textarea) {
+  border: 2px solid #cbd5e1 !important;
+  border-radius: 16px !important;
+}
+
+.catalog-search-panel .border {
+  border-width: 2px !important;
+  border-color: #cbd5e1 !important;
+  border-radius: 16px !important;
+}
+
 .tarjeta-presupuesto-ambar {
   background: #ffffff;
   border: 2px solid #cbd5e1;
