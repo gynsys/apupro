@@ -13,7 +13,7 @@ const features = [
     description: 'Accede a miles de materiales, equipos y mano de obra actualizados. Clona y personaliza bases para cada proyecto.'
   },
   {
-    icon: <FileSpreadsheet className="w-6 h-6" />,
+    icon: <FileSpreadsheet className="w-8 h-8 text-emerald-500" />,
     title: 'Exportación a PDF / Excel',
     description: 'Genera reportes impecables listos para licitaciones o exporta al formato tradicional BC3 y Excel sin fricciones.'
   },
