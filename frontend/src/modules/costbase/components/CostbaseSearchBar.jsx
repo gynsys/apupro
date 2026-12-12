@@ -360,7 +360,10 @@ const Cost360SearchBar = ({
             type="button"
             role="switch"
             aria-checked={searchDesc}
-            onClick={() => setSearchDesc(prev => !prev)}
+            onClick={() => {
+              setSearchDesc(true);
+              setSearchInsumos(false);
+            }}
             className="flex items-center cursor-pointer gap-1.5"
             title="Busca en la descripción de la partida"
           >
@@ -375,7 +378,10 @@ const Cost360SearchBar = ({
             type="button"
             role="switch"
             aria-checked={searchInsumos}
-            onClick={() => setSearchInsumos(prev => !prev)}
+            onClick={() => {
+              setSearchInsumos(true);
+              setSearchDesc(false);
+            }}
             className="flex items-center cursor-pointer gap-1.5"
             title="Busca dentro de los Materiales, Equipos y Mano de Obra de las partidas"
           >
