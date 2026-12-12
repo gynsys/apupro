@@ -356,23 +356,35 @@ const Cost360SearchBar = ({
         <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 px-1 text-xs whitespace-nowrap pt-0.5 sm:pt-0 w-full sm:w-auto sm:ml-auto">
           <span className="text-slate-600 font-medium text-[11px] sm:text-xs">Buscar por:</span>
           
-          <label className="flex items-center cursor-pointer gap-1.5">
-            <div className="relative">
-              <input type="checkbox" className="sr-only" checked={searchDesc} onChange={(e) => setSearchDesc(e.target.checked)} />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={searchDesc}
+            onClick={() => setSearchDesc(prev => !prev)}
+            className="flex items-center cursor-pointer gap-1.5"
+            title="Busca en la descripción de la partida"
+          >
+            <div className="relative pointer-events-none">
               <div className={`block w-6 h-[15px] sm:w-7 sm:h-[17px] rounded-full transition-colors ${searchDesc ? 'bg-blue-500' : 'bg-slate-300'}`}></div>
               <div className={`absolute left-[2px] top-[2px] bg-white w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-full transition-transform ${searchDesc ? 'transform translate-x-[9px] sm:translate-x-[11px]' : ''}`}></div>
             </div>
             <span className="text-slate-700 select-none font-medium text-[11px] sm:text-xs">Descripción</span>
-          </label>
+          </button>
 
-          <label className="flex items-center cursor-pointer gap-1.5" title="Busca dentro de los Materiales, Equipos y Mano de Obra de las partidas">
-            <div className="relative">
-              <input type="checkbox" className="sr-only" checked={searchInsumos} onChange={(e) => setSearchInsumos(e.target.checked)} />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={searchInsumos}
+            onClick={() => setSearchInsumos(prev => !prev)}
+            className="flex items-center cursor-pointer gap-1.5"
+            title="Busca dentro de los Materiales, Equipos y Mano de Obra de las partidas"
+          >
+            <div className="relative pointer-events-none">
               <div className={`block w-6 h-[15px] sm:w-7 sm:h-[17px] rounded-full transition-colors ${searchInsumos ? 'bg-emerald-500' : 'bg-slate-300'}`}></div>
               <div className={`absolute left-[2px] top-[2px] bg-white w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-full transition-transform ${searchInsumos ? 'transform translate-x-[9px] sm:translate-x-[11px]' : ''}`}></div>
             </div>
             <span className="text-slate-700 select-none font-medium text-[11px] sm:text-xs">Materiales</span>
-          </label>
+          </button>
         </div>
       </form>
     </div>
