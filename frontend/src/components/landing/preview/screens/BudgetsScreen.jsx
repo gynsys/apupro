@@ -59,40 +59,40 @@ export default function BudgetsScreen({ activeBudget }) {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-hidden p-5 md:p-8">
-          <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-center">
+        <main className="min-w-0 flex-1 overflow-hidden p-3 sm:p-5 md:p-8">
+          <div className="mb-3 flex flex-col justify-between gap-2 sm:mb-6 sm:gap-4 md:flex-row md:items-center">
             <div>
-              <h3 className="text-xl font-extrabold leading-tight tracking-tight text-blue-700 md:text-2xl">
+              <h3 className="text-lg font-extrabold leading-tight tracking-tight text-blue-700 sm:text-xl md:text-2xl">
                 Gestor de Presupuestos
               </h3>
-              <p className="mt-0.5 text-xs font-medium text-slate-500 md:text-sm">
+              <p className="mt-0.5 text-[11px] font-medium text-slate-500 sm:text-xs md:text-sm">
                 Administra, crea y organiza todos tus proyectos
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm">
+              <span className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm sm:px-3.5 sm:py-2 sm:text-xs">
                 <Plus size={16} />
                 Nuevo Presupuesto
               </span>
-              <span className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm">
+              <span className="hidden items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm sm:flex">
                 <Upload size={16} />
                 Importar Backup
               </span>
-              <span className="flex items-center gap-1.5 rounded-xl border border-[#9ecc98] bg-[#B5DCB0] px-3.5 py-2 text-xs font-semibold text-[#143d1a] shadow-sm">
+              <span className="hidden items-center gap-1.5 rounded-xl border border-[#9ecc98] bg-[#B5DCB0] px-3.5 py-2 text-xs font-semibold text-[#143d1a] shadow-sm sm:flex">
                 <Link2 size={16} />
                 Importar con Enlace
               </span>
             </div>
           </div>
 
-          <div className="mb-6 flex items-center rounded-2xl border-2 border-slate-300 bg-white p-1.5 px-4 shadow-xs">
-            <Search size={18} className="mr-3 shrink-0 text-slate-400" />
-            <span className="w-full py-1.5 text-xs text-slate-400 md:text-sm">
+          <div className="mb-3 flex items-center rounded-2xl border-2 border-slate-300 bg-white p-1.5 px-3 shadow-xs sm:mb-6 sm:px-4">
+            <Search size={18} className="mr-2 shrink-0 text-slate-400 sm:mr-3" />
+            <span className="w-full py-1.5 text-[11px] text-slate-400 sm:text-xs md:text-sm">
               Buscar presupuestos por nombre...
             </span>
           </div>
 
-          <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-2.5 sm:gap-3.5">
             {demoBudgets.map((budget) => {
               const isActive = activeBudget === budget.id;
               return (
