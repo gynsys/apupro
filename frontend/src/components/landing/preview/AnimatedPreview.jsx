@@ -3,9 +3,10 @@ import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-mot
 import DemoChrome from './DemoChrome';
 import AnimatedCursor from './AnimatedCursor';
 import ExportModal from './ExportModal';
-import BudgetsScreen from './screens/BudgetsScreen';
-import PartidasScreen from './screens/PartidasScreen';
+import RealScreenshot from './RealScreenshot';
 import ApuScreen from './screens/ApuScreen';
+
+const asset = (name) => `${import.meta.env.BASE_URL}preview/${name}`;
 
 const PHASES = [
   { id: 'budgets', duration: 2400 },
@@ -125,14 +126,20 @@ export default function AnimatedPreview() {
 
   const screenContent = useMemo(() => {
     if (screen === 'budgets') {
-      return <BudgetsScreen activeBudget={phase === 'budget-click' ? 1 : null} />;
+      return (
+        <RealScreenshot
+          desktop={asset('real-budgets-desktop.png')}
+          mobile={asset('real-budgets-mobile.png')}
+          mobilePan={phase === 'budget-click' ? -95 : -55}
+        />
+      );
     }
     if (screen === 'partidas') {
       return (
-        <PartidasScreen
-          activePartida={phase === 'partida-click'}
-          scrolled={phase === 'partidas-scroll' || phase === 'partida-click'}
-          gearActive={phase === 'partida-click'}
+        <RealScreenshot
+          desktop={asset('real-budget-detail-desktop.png')}
+          mobile={asset('real-budget-detail-mobile.png')}
+          mobilePan={phase === 'partidas-scroll' || phase === 'partida-click' ? -130 : -60}
         />
       );
     }
@@ -151,7 +158,10 @@ export default function AnimatedPreview() {
   if (prefersReducedMotion) {
     return (
       <DemoChrome>
-        <BudgetsScreen activeBudget={null} />
+        <RealScreenshot
+          desktop={asset('real-budgets-desktop.png')}
+          mobile={asset('real-budgets-mobile.png')}
+        />
       </DemoChrome>
     );
   }
@@ -185,11 +195,13 @@ export default function AnimatedPreview() {
             )}
           </AnimatePresence>
 
-          <AnimatedCursor
-            position={cursorPosition}
-            visible={phase !== 'rewind'}
-            clicking={CLICK_PHASES.has(phase)}
-          />
+          {screen === 'apu' && (
+            <AnimatedCursor
+              position={cursorPosition}
+              visible={phase !== 'rewind'}
+              clicking={CLICK_PHASES.has(phase)}
+            />
+          )}
         </div>
       </DemoChrome>
     </div>
