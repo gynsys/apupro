@@ -212,7 +212,7 @@ def check_budget_has_apus(budget: Budget) -> bool:
             m = item.materials[0]
             m_cod = str(m.codigo or "").strip().upper()
             m_desc = str(m.descripcion or "").lower()
-            if m_cod not in ("MAT-01", "GEN-01") and "representativo" not in m_desc:
+            if m_cod not in ("MAT-01", "GEN-01", "IMP-PU") and "representativo" not in m_desc:
                 return True
     return False
 

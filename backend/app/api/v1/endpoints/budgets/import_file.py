@@ -899,7 +899,7 @@ def commit_budget_import(
                     db.add(DBMaterial(
                         budget_item_id=db_item.id,
                         codigo="IMP-PU",
-                        descripcion="Precio unitario importado del archivo",
+                        descripcion="Insumo representativo importado del archivo",
                         unidad=unit[:20] or "und",
                         precio_unitario=direct_pu,
                         cantidad=1.0,
