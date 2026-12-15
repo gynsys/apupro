@@ -59,6 +59,11 @@ _QTY_ALIASES = {
     "cantidad", "cantidad de obra", "cant de obra", "cant", "metrado",
     "metraje", "qty", "cantidades",
 }
+_PRICE_ALIASES = {
+    "precio unitario", "p u", "pu", "precio", "costo unitario", "precio unit",
+    "valor unitario", "precio unitario $", "precio unitario bs", "precio unit $",
+    "p u $", "p u bs", "unitario",
+}
 
 _STOP_DESCRIPTIONS = (
     "total", "subtotal", "gran total", "total general", "monto total",
@@ -70,8 +75,38 @@ _CHAPTER_RE = re.compile(
     r"^(cap[ií]tulo|secci[oó]n|rubro|etapa|fase)\b", re.IGNORECASE
 )
 _NUMBERED_CHAPTER_RE = re.compile(
-    r"^(?:\d{1,3}|[IVXLCDM]{1,6})[\.\)\-:]\s+\S", re.IGNORECASE
+    r"^(?:[A-Z]?\d{1,3}(?:\.\d{1,2})?|[IVXLCDM]{1,6})\s*[\.\)\-:]\s+\S", re.IGNORECASE
 )
+_INLINE_CODE_LINE_RE = re.compile(
+    r"^(?:E?S/C|E\d+\s+S/C|[A-Z]{1,5}\s+S/C|[A-Z]{1,5}[\.\-]?\d[\w\.\-/]*)$",
+    re.IGNORECASE,
+)
+_INLINE_CODE_PREFIX_RE = re.compile(
+    r"^((?:E?S/C|E\d+\s+S/C|[A-Z]{1,5}\s+S/C|[A-Z]{1,5}[\.\-]?\d[\w\.\-/]{2,}))\s+([A-ZÁÉÍÓÚÑ].{8,})$"
+)
+
+
+def _split_inline_code_and_description(raw_value: Any) -> Tuple[str, str]:
+    """Separa código y descripción cuando vienen en la misma celda (con salto de línea o prefijo)."""
+    if raw_value is None:
+        return "", ""
+    raw_text = str(raw_value).strip()
+    if not raw_text or raw_text.lower() in {"nan", "none", "nat"}:
+        return "", ""
+
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in raw_text.splitlines() if ln and ln.strip()]
+    if len(lines) >= 2:
+        first_line = lines[0]
+        rest = " ".join(lines[1:]).strip()
+        if len(first_line) <= 32 and _INLINE_CODE_LINE_RE.match(first_line) and len(rest) >= 3:
+            return first_line, rest
+
+    single_line = " ".join(lines) if lines else re.sub(r"\s+", " ", raw_text).strip()
+    m = _INLINE_CODE_PREFIX_RE.match(single_line)
+    if m and len(m.group(1)) <= 25:
+        return m.group(1).strip(), m.group(2).strip()
+
+    return "", single_line
 
 _UNIT_NORMALIZATION = {
     "m2": "m2", "m²": "m2", "mts2": "m2", "mt2": "m2", "metros cuadrados": "m2",
@@ -269,11 +304,16 @@ def _find_header(df: pd.DataFrame) -> Optional[Tuple[int, Dict[str, int]]]:
         if desc_col is None or (qty_col is None and unit_col is None):
             continue
 
+        price_col = next(
+            (i for i, cell in enumerate(cells) if cell in _PRICE_ALIASES and i != desc_col),
+            None,
+        )
         score = (3 if desc_col is not None else 0) + (3 if qty_col is not None else 0)
         score += 1 if unit_col is not None else 0
         score += 1 if code_col is not None else 0
         score += 1 if ref_col is not None else 0
         score += 1 if cov_col is not None else 0
+        score += 1 if price_col is not None else 0
         roles = {
             "description": desc_col,
         }
@@ -281,6 +321,8 @@ def _find_header(df: pd.DataFrame) -> Optional[Tuple[int, Dict[str, int]]]:
             roles["quantity"] = qty_col
         if unit_col is not None:
             roles["unit"] = unit_col
+        if price_col is not None:
+            roles["unit_price"] = price_col
         if code_col is not None and code_col != desc_col:
             roles["code"] = code_col
         if ref_col is not None and ref_col != desc_col:
@@ -321,17 +363,39 @@ def _parse_sheet(df: pd.DataFrame, filename: str) -> Tuple[List[Dict[str, Any]],
                 return ""
             return cells[index]
 
-        description = value_of("description")
-        if not description or len(description) < 3 or _looks_like_stop_row(description):
-            continue
+        desc_idx = columns.get("description")
+        raw_desc_cell = row[desc_idx] if (desc_idx is not None and desc_idx < len(row)) else ""
+        inline_code, description = _split_inline_code_and_description(raw_desc_cell)
 
         quantity = parse_quantity(value_of("quantity")) if "quantity" in columns else None
         unit = _normalize_unit(value_of("unit")) if "unit" in columns else ""
+        unit_price_val = parse_quantity(value_of("unit_price")) if "unit_price" in columns else None
+
+        # Detectar capítulos ubicados en la primera columna / columna de Part No. cuando Descripción viene vacía
+        if not description and not unit and (quantity is None or quantity <= 0):
+            non_empty_cells = [c for c in cells if c]
+            if len(non_empty_cells) == 1:
+                cand_title = non_empty_cells[0]
+                if not _looks_like_stop_row(cand_title) and _is_chapter(cand_title, None, ""):
+                    description = cand_title
+
+        if not description or len(description) < 3 or _looks_like_stop_row(description):
+            continue
+
         ref_val = value_of("ref")
         cov_val = value_of("cov_par")
-        code = ref_val or value_of("code")
-        cov_par = cov_val or (value_of("code") if ref_val else "")
+        col_code = value_of("code")
+        # Si la columna "Part No." trae solo un número secuencial (1, 2, 3...) y existe inline_code real, priorizar inline_code
+        if inline_code:
+            code = ref_val or inline_code
+            cov_par = cov_val or inline_code
+        else:
+            code = ref_val or col_code
+            cov_par = cov_val or (col_code if ref_val else "")
         is_chapter = _is_chapter(description, quantity, unit)
+        if is_chapter:
+            code = ""
+            cov_par = ""
 
         if not is_chapter and not unit:
             unit = "und"
@@ -344,6 +408,7 @@ def _parse_sheet(df: pd.DataFrame, filename: str) -> Tuple[List[Dict[str, Any]],
             "description": description[:600],
             "unit": "" if is_chapter else (unit or "und"),
             "quantity": 0.0 if is_chapter else float(quantity or 0.0),
+            "unit_price": 0.0 if is_chapter else float(unit_price_val or 0.0),
             "is_chapter": is_chapter,
         })
 

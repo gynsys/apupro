@@ -34,6 +34,12 @@ def _finalize_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             quantity = 0.0
         quantity = max(0.0, quantity)
 
+        try:
+            unit_price = float(raw.get("unit_price") or 0.0)
+        except (TypeError, ValueError):
+            unit_price = 0.0
+        unit_price = max(0.0, unit_price)
+
         code = str(raw.get("code") or "").strip()
         cov_par = str(raw.get("cov_par") or "").strip()
         # Clave única para evitar duplicados reales sin descartar partidas legítimas que comparten código (ej. S/C)
@@ -48,6 +54,7 @@ def _finalize_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "description": description[:600],
             "unit": unit,
             "quantity": quantity,
+            "unit_price": 0.0 if is_chapter else round(unit_price, 4),
             "is_chapter": is_chapter,
             "calculation": str(raw.get("calculation") or "").strip(),
             "confidence": str(raw.get("confidence") or "").strip(),
@@ -90,58 +97,61 @@ def build_preview(data: bytes, filename: str, db: Session, mode: str = "budget")
     if not items:
         raise BudgetImportError("No se encontraron partidas válidas en el archivo.")
 
+    is_direct_no_cross = (mode == "direct")
+
     for index, item in enumerate(items, start=1):
         item["row"] = index
-        candidates = [] if item["is_chapter"] else find_candidates(
-            db,
-            item["description"],
-            code=item["code"],
-            unit=item["unit"],
-            limit=8,
-        )
-        item["candidates"] = candidates
+        if is_direct_no_cross or item["is_chapter"]:
+            item["candidates"] = []
+        else:
+            item["candidates"] = find_candidates(
+                db,
+                item["description"],
+                code=item["code"],
+                unit=item["unit"],
+                limit=8,
+            )
         item["selected_cod_par"] = None
         item["has_covenin_code_match"] = False
 
-    for item in items:
-        item["candidates"] = item.get("candidates", [])[:5]
-        if item.get("is_chapter"):
+    if not is_direct_no_cross:
+        for item in items:
+            item["candidates"] = item.get("candidates", [])[:5]
+            if item.get("is_chapter"):
+                item["has_covenin_code_match"] = False
+                item["selected_cod_par"] = None
+                continue
+
+            # 1. Coincidencia estricta por código COVENIN en la base de datos
+            code_candidates = [c for c in item["candidates"] if c.get("match_type") == "code"]
+            if code_candidates:
+                item["has_covenin_code_match"] = True
+                item["selected_cod_par"] = code_candidates[0]["cod_par"]
+                continue
+
+            # 2. Coincidencia exacta por descripción normalizada en la base de datos
+            exact_desc_candidates = [c for c in item["candidates"] if c.get("match_type") == "exact_description"]
+            if exact_desc_candidates:
+                item["has_covenin_code_match"] = False
+                item["selected_cod_par"] = exact_desc_candidates[0]["cod_par"]
+                continue
+
             item["has_covenin_code_match"] = False
             item["selected_cod_par"] = None
-            continue
 
-        # 1. Coincidencia estricta por código COVENIN en la base de datos
-        code_candidates = [c for c in item["candidates"] if c.get("match_type") == "code"]
-        if code_candidates:
-            item["has_covenin_code_match"] = True
-            item["selected_cod_par"] = code_candidates[0]["cod_par"]
-            continue
+        # 3. Cruce semántico por descripción con LLM para las partidas sin match directo de código o descripción exacta.
+        try:
+            refine_with_llm(items)
+        except Exception as exc:
+            logger.warning("No se pudo refinar coincidencias por descripción con LLM: %s", exc)
 
-        # 2. Coincidencia exacta por descripción normalizada en la base de datos
-        exact_desc_candidates = [c for c in item["candidates"] if c.get("match_type") == "exact_description"]
-        if exact_desc_candidates:
-            item["has_covenin_code_match"] = False
-            item["selected_cod_par"] = exact_desc_candidates[0]["cod_par"]
-            continue
-
-        item["has_covenin_code_match"] = False
-        item["selected_cod_par"] = None
-
-    # 3. Cruce semántico por descripción con LLM para las partidas sin match directo de código o descripción exacta.
-    # Si alguna candidata corresponde plenamente al trabajo descrito, refine_with_llm asigna selected_cod_par;
-    # si ninguna corresponde, la deja sin asignar (None) para que se genere únicamente la que haga falta.
-    try:
-        refine_with_llm(items)
-    except Exception as exc:
-        logger.warning("No se pudo refinar coincidencias por descripción con LLM: %s", exc)
-
-    # Respaldo determinista si el LLM no evaluó la fila (ni la rechazó explícitamente)
-    for item in items:
-        if item.get("is_chapter") or item.get("selected_cod_par") or item.get("llm_rejected"):
-            continue
-        candidates = item.get("candidates") or []
-        if candidates and float(candidates[0].get("score") or 0.0) >= 0.85:
-            item["selected_cod_par"] = candidates[0]["cod_par"]
+        # Respaldo determinista si el LLM no evaluó la fila (ni la rechazó explícitamente)
+        for item in items:
+            if item.get("is_chapter") or item.get("selected_cod_par") or item.get("llm_rejected"):
+                continue
+            candidates = item.get("candidates") or []
+            if candidates and float(candidates[0].get("score") or 0.0) >= 0.85:
+                item["selected_cod_par"] = candidates[0]["cod_par"]
 
     matched_total = sum(1 for item in items if not item["is_chapter"] and item.get("selected_cod_par"))
     pending_ai = sum(1 for item in items if not item["is_chapter"] and not item.get("selected_cod_par"))

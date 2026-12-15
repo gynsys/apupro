@@ -51,6 +51,7 @@ function isLaborOnlyActivity(desc = '') {
 export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated, onShowPlans, initialMode = 'budget' }) {
   const [currentFile, setCurrentFile] = useState(null);
   const [importMode, setImportMode] = useState(initialMode || 'budget');
+  const [importStrategy, setImportStrategy] = useState('match_and_ai');
   const [preview, setPreview] = useState(null);
   const [items, setItems] = useState([]);
   const [header, setHeader] = useState({ budget_name: '', project_name: '', client_name: '', currency: 'USD' });
@@ -107,6 +108,7 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
         description: item.description || '',
         include: true,
         quantity: item.quantity ?? 0,
+        unit_price: Number(item.unit_price) || 0,
         unit: item.unit || 'und',
         code: item.code || '',
         performance: (item.performance !== undefined && item.performance !== null) ? Number(item.performance) : null,
@@ -136,6 +138,7 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
       setAutoGenerating(false);
       setCurrentFile(null);
       setImportMode(initialMode || 'budget');
+      setImportStrategy('match_and_ai');
       setPreview(null);
       setItems([]);
       setError(null);
@@ -352,11 +355,13 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
           : 16.0,
         source_filename: currentFile?.name || preview?.filename || null,
         source_type: preview?.source_type || importMode || 'budget',
+        import_strategy: importStrategy,
         items: includedItems.map((item) => {
           const generated = item.generated_data;
           const suppliedCode = (item.code || '').trim();
           const generatedCode = item.generated_code || generated?.partida?.cod_par || suppliedCode || '';
-          const useGenerated = Boolean(generated && item.selected === generatedCode);
+          const isDirect = importStrategy === 'direct';
+          const useGenerated = !isDirect && Boolean(generated && item.selected === generatedCode);
           const hasExcelApu = item.apu_source === 'excel_apu' || Boolean(item.materials?.length || item.equipments?.length || item.labors?.length);
 
           const finalPerformance = (useGenerated ? (Number(generated?.partida?.performance || generated?.partida?.rendimiento) || null) : null)
@@ -367,15 +372,16 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
             description: item.description.trim(),
             unit: (item.unit || 'und').trim() || 'und',
             quantity: Number(item.quantity) || 0,
+            unit_price: Number(item.unit_price) || 0,
             performance: finalPerformance,
             is_chapter: Boolean(item.is_chapter),
-            cod_par: item.is_chapter ? null : (item.selected || suppliedCode || null),
+            cod_par: (item.is_chapter || isDirect) ? null : (item.selected || suppliedCode || null),
             cov_par: suppliedCode || (useGenerated ? (generated?.partida?.cov_par || generatedCode) : (item.cov_par || null)),
             code: suppliedCode || null,
             apu_source: item.apu_source || (hasExcelApu ? 'excel_apu' : null),
-            materials: hasExcelApu ? (item.materials || []) : ((useGenerated && !isLaborOnlyActivity(item.description)) ? (generated.materials || []) : []),
-            equipments: hasExcelApu ? (item.equipments || []) : (useGenerated ? (generated.equipments || []) : []),
-            labors: hasExcelApu ? (item.labors || []) : (useGenerated ? (generated.labors || []) : []),
+            materials: hasExcelApu ? (item.materials || []) : ((!isDirect && useGenerated && !isLaborOnlyActivity(item.description)) ? (generated.materials || []) : []),
+            equipments: hasExcelApu ? (item.equipments || []) : ((!isDirect && useGenerated) ? (generated.equipments || []) : []),
+            labors: hasExcelApu ? (item.labors || []) : ((!isDirect && useGenerated) ? (generated.labors || []) : []),
           };
         }),
       });
@@ -516,6 +522,64 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
           {/* Vista previa */}
           {!loading && preview && (
             <>
+              {/* Selector de 3 modos de importación */}
+              {preview.source_type !== 'excel_apu' && (
+                <div className="bg-white/85 border border-sky-200 rounded-xl p-2.5 flex flex-col gap-2">
+                  <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+                    Modo de importación del presupuesto
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportStrategy('direct');
+                        setItems((prev) => prev.map((it) => ({ ...it, selected: '', has_covenin_code_match: false })));
+                      }}
+                      className={`text-left p-2 rounded-lg border text-xs transition-all cursor-pointer ${
+                        importStrategy === 'direct'
+                          ? 'bg-sky-50 border-sky-500 text-sky-950 ring-1 ring-sky-500/30 font-semibold'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold">1. Sin cruzar con BD</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">Importa tal cual con los precios unitarios del archivo.</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const wasDirect = importStrategy === 'direct';
+                        setImportStrategy('match_only');
+                        if (wasDirect && currentFile) loadFilePreview(currentFile, 'budget');
+                      }}
+                      className={`text-left p-2 rounded-lg border text-xs transition-all cursor-pointer ${
+                        importStrategy === 'match_only'
+                          ? 'bg-sky-50 border-sky-500 text-sky-950 ring-1 ring-sky-500/30 font-semibold'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold">2. Cruzar con BD</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">Asocia partidas de la Base Maestra; sin generar IA.</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const wasDirect = importStrategy === 'direct';
+                        setImportStrategy('match_and_ai');
+                        if (wasDirect && currentFile) loadFilePreview(currentFile, 'budget');
+                      }}
+                      className={`text-left p-2 rounded-lg border text-xs transition-all cursor-pointer ${
+                        importStrategy === 'match_and_ai'
+                          ? 'bg-sky-50 border-sky-500 text-sky-950 ring-1 ring-sky-500/30 font-semibold'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold">3. Cruzar + IA</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">Cruza con BD y genera APUs no codificados con IA.</div>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Datos del presupuesto */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 sm:col-span-2">
@@ -589,7 +653,7 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
                 <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/70 border border-amber-600/15 text-amber-800">
                   {preview.stats?.chapters || 0} capítulos
                 </span>
-                {pendingCount > 0 && !autoGenerating && (
+                {importStrategy === 'match_and_ai' && pendingCount > 0 && !autoGenerating && (
                   <button
                     type="button"
                     onClick={() => {
@@ -604,7 +668,7 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
                     Generar {pendingCount} pendientes con IA
                   </button>
                 )}
-                <span className={`text-[10px] text-amber-800/60 ${pendingCount > 0 && !autoGenerating ? '' : 'ml-auto'}`}>
+                <span className={`text-[10px] text-amber-800/60 ${importStrategy === 'match_and_ai' && pendingCount > 0 && !autoGenerating ? '' : 'ml-auto'}`}>
                   {preview.source_type === 'pdf_ocr' ? 'PDF escaneado (OCR)' :
                     preview.source_type === 'image' ? 'Imagen (OCR)' :
                       preview.source_type === 'excel' ? 'Excel' :

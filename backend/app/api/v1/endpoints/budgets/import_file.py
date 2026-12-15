@@ -91,6 +91,7 @@ class PreviewItem(BaseModel):
     description: str
     unit: str = "und"
     quantity: float = 0.0
+    unit_price: float = 0.0
     calculation: str = ""
     confidence: str = ""
     warnings: List[str] = []
@@ -183,6 +184,7 @@ class CommitItem(BaseModel):
     description: str = Field(min_length=1, max_length=600)
     unit: str = Field(default="und", max_length=20)
     quantity: float = 0.0
+    unit_price: float = 0.0
     performance: Optional[float] = None
     is_chapter: bool = False
     cod_par: Optional[str] = None
@@ -207,6 +209,7 @@ class CommitRequest(BaseModel):
     items: List[CommitItem]
     source_filename: Optional[str] = None
     source_type: Optional[str] = "budget"
+    import_strategy: Optional[str] = "match_and_ai"
     fcas_percent: Optional[float] = None
     admin_percent: Optional[float] = None
     profit_percent: Optional[float] = None
@@ -687,10 +690,18 @@ def commit_budget_import(
                    f"El archivo contiene {len(payload.items)}.",
         )
 
+    strategy = (payload.import_strategy or "match_and_ai").strip().lower()
+    is_direct_import = (strategy == "direct")
+
     costos = _get_costos_config(current_user)
-    fcas_val = payload.fcas_percent if (payload.fcas_percent is not None and payload.fcas_percent > 0) else getattr(costos, "fcas", 0.0)
-    admin_val = payload.admin_percent if (payload.admin_percent is not None and payload.admin_percent > 0) else getattr(costos, "porcentajeAdministracion", 15.0)
-    profit_val = payload.profit_percent if (payload.profit_percent is not None and payload.profit_percent > 0) else getattr(costos, "porcentajeUtilidad", 10.0)
+    if is_direct_import:
+        fcas_val = 0.0
+        admin_val = 0.0
+        profit_val = 0.0
+    else:
+        fcas_val = payload.fcas_percent if (payload.fcas_percent is not None and payload.fcas_percent > 0) else getattr(costos, "fcas", 0.0)
+        admin_val = payload.admin_percent if (payload.admin_percent is not None and payload.admin_percent > 0) else getattr(costos, "porcentajeAdministracion", 15.0)
+        profit_val = payload.profit_percent if (payload.profit_percent is not None and payload.profit_percent > 0) else getattr(costos, "porcentajeUtilidad", 10.0)
     iva_val = payload.iva_percent if (payload.iva_percent is not None and payload.iva_percent >= 0) else getattr(costos, "iva", 16.0)
 
     has_any_labor_bonus = any(
@@ -698,7 +709,7 @@ def commit_budget_import(
         for item in payload.items
         for l in (item.labors or [])
     )
-    if payload.source_type == "excel_apu" or not has_any_labor_bonus:
+    if is_direct_import or payload.source_type == "excel_apu" or not has_any_labor_bonus:
         final_labor_bonus = 0.0
     else:
         final_labor_bonus = 0.0 if getattr(costos, "fcasBonoInFcas", False) else (getattr(costos, "fcasLaborBonus", 0.0) or 0.0)
@@ -739,7 +750,7 @@ def commit_budget_import(
             )
             requested_code = (item.cod_par or "").strip()
             cost_item: Optional[CostItem] = None
-            if requested_code and not is_chapter and not has_generated:
+            if requested_code and not is_chapter and not has_generated and not is_direct_import:
                 cost_item = db.query(CostItem).filter(CostItem.CodPar == requested_code).first()
 
             supplied_code = (item.code or "").strip()
@@ -881,16 +892,29 @@ def commit_budget_import(
                 _copy_apu_components(db, db_item, cost_item)
                 matched_items += 1
             elif not is_chapter:
+                imported_pu = float(getattr(item, "unit_price", 0.0) or 0.0)
+                if imported_pu > 0:
+                    indirect_factor = (1.0 + float(admin_val or 0.0) / 100.0) * (1.0 + float(profit_val or 0.0) / 100.0)
+                    direct_pu = round(imported_pu / indirect_factor, 4) if (not is_direct_import and indirect_factor > 0) else round(imported_pu, 4)
+                    db.add(DBMaterial(
+                        budget_item_id=db_item.id,
+                        codigo="IMP-PU",
+                        descripcion="Precio unitario importado del archivo",
+                        unidad=unit[:20] or "und",
+                        precio_unitario=direct_pu,
+                        cantidad=1.0,
+                        desperdicio=0.0,
+                    ))
                 generic_items += 1
 
             items_created += 1
 
         # Post-procesamiento y calibración determinista obligatoria para el FLUJO ESTÁNDAR / IMÁGENES / LISTADOS
-        # En la importación de Libros de APUs de Excel (excel_apu), se omite para respetar la copia fiel.
+        # En la importación de Libros de APUs de Excel (excel_apu) o importación directa sin cruce, se omite.
         is_apu_workbook_flow = (payload.source_type == "excel_apu") or any(
             it.apu_source == "excel_apu" for it in payload.items
         )
-        if not is_apu_workbook_flow:
+        if not is_apu_workbook_flow and not is_direct_import:
             try:
                 has_uncalibrated = any(
                     (not it.is_chapter and float(it.performance or 1.0) <= 1.0 and it.unit not in ("gl", "glb", "sg"))
