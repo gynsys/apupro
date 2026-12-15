@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, Sparkles, Zap, Layers, GitCompare } from 'lucide-react';
+import { Calculator, Sparkles, Zap, Layers, GitCompare, ShieldCheck } from 'lucide-react';
 
 /**
  * Selector de Arquitectura para Superadmin.
@@ -86,6 +86,22 @@ export default function ArchitectureModeSelector({
       >
         <GitCompare size={compact ? 13 : 14} className={generationMode === 'v3' ? 'text-purple-600' : 'text-slate-500'} />
         <span>Motor v3.0 (Base + Ajustes)</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onChange && onChange('v4')}
+        className={`flex items-center gap-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+          compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+        } ${
+          generationMode === 'v4'
+            ? 'bg-white text-amber-700 shadow-xs ring-1 ring-amber-500/20'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+        }`}
+        title="Motor v4.0 (Catálogo Cerrado): El LLM elige equipos, materiales y mano de obra únicamente desde listas cerradas del catálogo real y marca los no listados."
+      >
+        <ShieldCheck size={compact ? 13 : 14} className={generationMode === 'v4' ? 'text-amber-600' : 'text-slate-500'} />
+        <span>Motor v4.0 (Catálogo)</span>
       </button>
 
       {onToggleTypesafeJev && (

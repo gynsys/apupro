@@ -47,6 +47,7 @@ from app.services.typesafe_service import evaluate_construction_prompt
 from app.services.ai_apu_service.domain_rules.well_classifier import is_sewage_or_drainage
 from app.services.ai_apu_service_v2 import generate_apu_v2
 from app.services.ai_apu_service_v3 import generate_apu_v3
+from app.services.ai_apu_service_v4 import generate_apu_v4
 from app.services.llm_router import call_llm_text
 from app.api.v1.endpoints.costbase.common import (
     is_covenin_coded_item,
@@ -57,10 +58,11 @@ from app.api.v1.endpoints.costbase.common import (
 router = APIRouter()
 
 GLOBAL_ENGINE_CACHE_KEY = "costbase:global_ai_generation_mode"
-VALID_GENERATION_MODES = ("rag", "inverse", "v2", "v3")
+VALID_GENERATION_MODES = ("rag", "inverse", "v2", "v3", "v4")
 _ENGINE_ALIASES = {
     "workspec": "v2",
     "delta": "v3",
+    "catalog": "v4",
 }
 
 
@@ -770,6 +772,33 @@ def generate_ai_apu_route(
         except Exception as exc:
             logger.error("Error al generar APU con Motor v2.0: %s", exc, exc_info=True)
             raise HTTPException(status_code=500, detail=f"Error en Motor v2.0: {str(exc)}")
+
+    # Selector de Motor v4.0 (Base + Catálogo Cerrado)
+    if active_generation_mode == "v4" and not payload.only_preprocess:
+        logger.info(
+            "Despachando generación de APU en Motor v4.0 (Catálogo Cerrado) para usuario %s: %.80s",
+            getattr(current_user, 'email', 'desconocido'),
+            payload.description
+        )
+        try:
+            v4_result = generate_apu_v4(
+                user_description=payload.description,
+                db=db,
+                requested_unit=effective_unit or payload.unit,
+                covenin_prefix=payload.covenin_prefix,
+                context=payload.covenin_context,
+                manual_base_code=payload.base_partida_code,
+                execution_days=payload.execution_days,
+                deep_well_depth=effective_depth,
+                quantity=payload.quantity,
+            )
+            if jev_analysis:
+                v4_result["jev_analysis"] = jev_analysis
+            _increment_user_ai_apu_count(current_user, v4_result)
+            return v4_result
+        except Exception as exc:
+            logger.error("Error al generar APU con Motor v4.0: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Error en Motor v4.0: {str(exc)}")
 
     # Selector de Motor v3.0 (Selección IA de Mejor Partida Base + Ajustes Puntuales Delta)
     if active_generation_mode == "v3" and not payload.only_preprocess:

@@ -2,6 +2,11 @@ import React from "react";
 import { Composition, Folder } from "remotion";
 import { KostosReel } from "./KostosReel";
 import { KostosPresentacion } from "./KostosPresentacion";
+import { LandingTest } from "./LandingTest";
+import { ApuIaVideo, APU_IA_TOTAL_FRAMES } from "./ApuIaVideo";
+import { BusquedaFiltrosVideo, BUSQUEDA_FILTROS_TOTAL_FRAMES } from "./BusquedaFiltrosVideo";
+import { CalculadoraFcasVideo, CALCULADORA_FCAS_TOTAL_FRAMES } from "./CalculadoraFcasVideo";
+import { EducativoApuNoCodificadoVideo, EDUCATIVO_APU_TOTAL_FRAMES } from "./EducativoApuNoCodificadoVideo";
 import { SceneHook } from "./scenes/SceneHook";
 import { SceneBrand } from "./scenes/SceneBrand";
 import { SceneAIGenerator } from "./scenes/SceneAIGenerator";
@@ -19,6 +24,46 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <Folder name="Kostos360">
+        <Composition
+          id="Kostos360-Educativo-APU-9x16"
+          component={EducativoApuNoCodificadoVideo}
+          durationInFrames={EDUCATIVO_APU_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-Calculadora-FCAS-9x16"
+          component={CalculadoraFcasVideo}
+          durationInFrames={CALCULADORA_FCAS_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-Busqueda-Filtros-9x16"
+          component={BusquedaFiltrosVideo}
+          durationInFrames={BUSQUEDA_FILTROS_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-APU-IA-9x16"
+          component={ApuIaVideo}
+          durationInFrames={APU_IA_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-Landing-Test"
+          component={LandingTest}
+          durationInFrames={655}
+          fps={30}
+          width={1024}
+          height={600}
+        />
         <Composition
           id="Kostos360-Presentacion-9x16"
           component={KostosPresentacion}

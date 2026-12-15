@@ -2,7 +2,7 @@ import React from "react";
 import { Easing, Img, Interactive, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { BODY_FONT, DISPLAY_FONT } from "../fonts";
 
-const CenterOutLogoReveal: React.FC = () => {
+export const CenterOutLogoReveal: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
