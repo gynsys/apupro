@@ -1507,6 +1507,7 @@ def validate_and_calibrate_hh(
     labors: List[Dict[str, Any]],
     typology: str,
     return_trace: bool = False,
+    equipments: Optional[List[Dict[str, Any]]] = None,
 ) -> Any:
     """
     Filtro 4: Verificador Paramétrico de Horas-Hombre (HH/unidad).
@@ -1581,19 +1582,26 @@ def validate_and_calibrate_hh(
 
     current_hh = total_hh_per_day / perf
 
-    # 0. Factor de Complejidad Constructiva (Mantenimiento, Saneamiento, Altura)
+    # 0. Factor de Complejidad Constructiva (Mantenimiento, Saneamiento, Acceso Restringido / Altura)
     desc_clean = norm_text(str(partida.get("description") or partida.get("descripcion") or ""))
+    equip_text = " ".join(norm_text(str(eq.get("descripcion") or "")) for eq in (equipments or []))
+    combined_ctx = f"{desc_clean} {equip_text}"
     is_maintenance = any(k in desc_clean for k in [
         "MANTENIMIENTO", "SANEAMIENTO", "REPARACION", "RECONSTRUCCION", "RESTAURACION",
         "REHABILITACION", "REACONDICIONAMIENTO", "ACONDICIONAMIENTO", "DEMOLICION",
         "REMOCION", "SUSTITUCION", "REEMPLAZO", "PELDANO"
     ])
+    has_restricted_access = any(k in combined_ctx for k in [
+        "RAPEL", "TRABAJO VERTICAL", "TRABAJO SUSPENDIDO", "SILLETA", "GUINDOLA",
+        "FACHADA ALTA", "FACHADAS ALTAS", "ESPACIO CONFINADO", "ESPACIOS CONFINADOS",
+        "GRAN ALTURA", "20 PISOS"
+    ])
     # Para tipologías que intrínsecamente ya son de mantenimiento o reparación puntual,
     # el benchmark empírico ya incorpora la dificultad de campo (factor neutro 1.0)
     if typology in ("REPARACIONES_PUNTUALES", "MANTENIMIENTO_ELECTROMECANICO"):
-        difficulty_factor = 1.0
+        difficulty_factor = 1.30 if has_restricted_access else 1.0
     else:
-        difficulty_factor = 1.30 if is_maintenance else 1.0
+        difficulty_factor = 1.30 if (is_maintenance or has_restricted_access) else 1.0
 
     # 1. Buscar benchmark empírico por clave compuesta exacta (VER-1: normalizar unidad vía _benchmark_unit)
     bench_unit = _benchmark_unit(unit)
@@ -1773,7 +1781,8 @@ def validate_and_calibrate_hh(
     p90 = benchmark["p90"]
 
     adjusted_p50 = p50 * difficulty_factor
-    lower_bound = p10 * difficulty_factor if is_maintenance else p10 * 0.80
+    has_operational_constraint = is_maintenance or has_restricted_access
+    lower_bound = (adjusted_p50 * 0.65) if has_restricted_access else (p10 * difficulty_factor if is_maintenance else p10 * 0.80)
     upper_bound = p90 * 1.30 * difficulty_factor
     new_hh = current_hh
     calibrated_perf = perf
@@ -1966,7 +1975,7 @@ def calibrate_apu_crew_and_equipment(
 
         # 4. Calibración paramétrica de Horas-Hombre (HH)
         calibrated_partida, hh_notes, hh_trace = validate_and_calibrate_hh(
-            partida, balanced_labors, typology, return_trace=True
+            partida, balanced_labors, typology, return_trace=True, equipments=balanced_equipments
         )
         all_calibration_notes.extend(hh_notes)
 

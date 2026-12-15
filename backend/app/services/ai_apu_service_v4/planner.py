@@ -37,6 +37,9 @@ PRINCIPIOS GENERALES DE INGENIERÍA (OBLIGATORIOS):
 5. MODALIDAD DESDE CERO (`selected_codpar: "NONE"`):
    - Solo si NINGUNA candidata pertenece a la familia constructiva solicitada, usa `"selected_codpar": "NONE"`, `"keep_base_performance": false`, asigna `"new_performance"` realista en HH y construye la receta usando `op: "add"` con `catalog_code` del catálogo cerrado.
 
+6. CAMBIO DE CONDICIÓN OPERATIVA O MÉTODO (RENDIMIENTO REAL):
+   - Aunque la unidad sea la misma que la partida base, si la solicitud introduce un método de acceso, entorno o ejecución más lento o restringido que el de la base (ej. trabajo suspendido/en altura/fachadas altas, espacios confinados, acceso restringido, ejecución manual frente a base mecánica), PROHIBIDO usar `"keep_base_performance": true`. Debes poner `"keep_base_performance": false` y fijar `"new_performance"` acorde a la productividad real diaria de la cuadrilla bajo esa condición.
+
 Responde SIEMPRE en JSON válido cumpliendo el esquema solicitado."""
 
 
