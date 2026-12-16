@@ -130,6 +130,10 @@ class GenerateApuRequest(BaseModel):
     description: str = Field(min_length=3, max_length=1200)
     unit: str = Field(default="und", max_length=20)
     code: Optional[str] = None
+    target_unit_price: Optional[float] = None
+    fcas_percent: Optional[float] = None
+    admin_percent: Optional[float] = None
+    profit_percent: Optional[float] = None
 
 
 class GenerateApuResponse(BaseModel):
@@ -440,6 +444,83 @@ def _generate_apu_with_fallback(
     return result
 
 
+def _calibrate_apu_to_target_unit_price(
+    result: Dict[str, Any],
+    target_unit_price: Optional[float],
+    fcas_percent: float = 0.0,
+    admin_percent: float = 15.0,
+    profit_percent: float = 10.0,
+) -> None:
+    """
+    Ajusta el rendimiento (o proporcionalmente los insumos si no es viable por rendimiento)
+    para que el Precio Unitario calculado del APU coincida con el P.U. objetivo del presupuesto importado.
+    """
+    if target_unit_price is None or float(target_unit_price) <= 0:
+        return
+
+    partida = result.get("partida") or {}
+    materials = result.get("materials") or []
+    equipments = result.get("equipments") or []
+    labors = result.get("labors") or []
+
+    indirect_factor = (1.0 + max(0.0, admin_percent) / 100.0) * (1.0 + max(0.0, profit_percent) / 100.0)
+    target_cd = float(target_unit_price) / indirect_factor if indirect_factor > 0 else float(target_unit_price)
+
+    perf = float(partida.get("performance") or partida.get("rendimiento") or 1.0)
+    if perf <= 0:
+        perf = 1.0
+
+    mat_cost = sum(
+        float(m.get("cantidad") or 0.0)
+        * float(m.get("precio_unitario") or 0.0)
+        * (1.0 + float(m.get("desperdicio") or 0.0) / 100.0)
+        for m in materials
+    )
+    eq_day = sum(
+        float(e.get("cantidad") or 0.0)
+        * float(e.get("precio_unitario") or 0.0)
+        * float(e.get("depreciacion") if e.get("depreciacion") is not None else 1.0)
+        for e in equipments
+    )
+    lab_day = sum(
+        float(l.get("cantidad") or 0.0)
+        * (float(l.get("jornal") or 0.0) * (1.0 + max(0.0, fcas_percent) / 100.0) + float(l.get("bono") or 0.0))
+        for l in labors
+    )
+    day_cost = eq_day + lab_day
+    current_cd = mat_cost + (day_cost / perf)
+
+    if current_cd <= 0:
+        return
+
+    # 1. Intentar cierre exacto ajustando el rendimiento si queda en un rango físico razonable
+    if day_cost > 0 and target_cd > mat_cost:
+        candidate_perf = day_cost / (target_cd - mat_cost)
+        if 0.01 <= candidate_perf <= 5000.0:
+            new_perf = round(candidate_perf, 4)
+            partida["performance"] = new_perf
+            partida["rendimiento"] = new_perf
+            result.setdefault("advertencias", []).append(
+                f"[CALIBRADO_PU_PRESUPUESTO] Rendimiento ajustado de {perf:g} a {new_perf:g} para igualar el P.U. del presupuesto (${float(target_unit_price):.2f})."
+            )
+            return
+
+    # 2. Respaldo proporcional si los materiales superan target_cd o no hay costo diario
+    scale = target_cd / current_cd
+    for m in materials:
+        m["cantidad"] = round(float(m.get("cantidad") or 0.0) * scale, 6)
+    for e in equipments:
+        e["cantidad"] = round(float(e.get("cantidad") or 0.0) * scale, 6)
+    if lab_day > 0:
+        new_perf = round(perf / scale, 4)
+        if new_perf > 0:
+            partida["performance"] = new_perf
+            partida["rendimiento"] = new_perf
+    result.setdefault("advertencias", []).append(
+        f"[CALIBRADO_PU_PRESUPUESTO] Insumos escalados (x{scale:.4f}) para igualar el P.U. del presupuesto (${float(target_unit_price):.2f})."
+    )
+
+
 @router.post("/import/generate-apu", response_model=GenerateApuResponse)
 def generate_import_apu(
     payload: GenerateApuRequest,
@@ -454,7 +535,14 @@ def generate_import_apu(
         raise HTTPException(status_code=400, detail="La descripción es demasiado corta para generar un APU.")
     unit = (payload.unit or "und").strip().lower() or "und"
 
-    result = _generate_apu_with_fallback(db=db, description=description, unit=unit)
+    gen_description = description
+    if payload.target_unit_price and float(payload.target_unit_price) > 0:
+        gen_description = (
+            f"{description} (Referencia de Precio Unitario objetivo del presupuesto: "
+            f"${float(payload.target_unit_price):.2f})"
+        )
+
+    result = _generate_apu_with_fallback(db=db, description=gen_description, unit=unit)
 
     if result.get("status") not in ("completed", "success") or not result.get("partida"):
         detail = (
@@ -475,6 +563,19 @@ def generate_import_apu(
     if supplied_code:
         partida["cod_par"] = supplied_code[:80]
         partida["cov_par"] = supplied_code[:80]
+
+    if payload.target_unit_price and float(payload.target_unit_price) > 0:
+        costos = _get_costos_config(current_user)
+        fcas_pct = float(payload.fcas_percent) if (payload.fcas_percent is not None) else float(getattr(costos, "fcas", 0.0) or 0.0)
+        admin_pct = float(payload.admin_percent) if (payload.admin_percent is not None) else float(getattr(costos, "porcentajeAdministracion", 15.0) or 15.0)
+        profit_pct = float(payload.profit_percent) if (payload.profit_percent is not None) else float(getattr(costos, "porcentajeUtilidad", 10.0) or 10.0)
+        _calibrate_apu_to_target_unit_price(
+            result=result,
+            target_unit_price=float(payload.target_unit_price),
+            fcas_percent=fcas_pct,
+            admin_percent=admin_pct,
+            profit_percent=profit_pct,
+        )
 
     # Consumir cuota de APUs con IA (solo si el usuario tiene un límite finito).
     try:

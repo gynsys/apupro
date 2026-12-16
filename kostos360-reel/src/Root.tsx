@@ -7,6 +7,7 @@ import { ApuIaVideo, APU_IA_TOTAL_FRAMES } from "./ApuIaVideo";
 import { BusquedaFiltrosVideo, BUSQUEDA_FILTROS_TOTAL_FRAMES } from "./BusquedaFiltrosVideo";
 import { CalculadoraFcasVideo, CALCULADORA_FCAS_TOTAL_FRAMES } from "./CalculadoraFcasVideo";
 import { EducativoApuNoCodificadoVideo, EDUCATIVO_APU_TOTAL_FRAMES } from "./EducativoApuNoCodificadoVideo";
+import { IaGenericaVsKostosVideo, IA_VS_KOSTOS_TOTAL_FRAMES } from "./IaGenericaVsKostosVideo";
 import { SceneHook } from "./scenes/SceneHook";
 import { SceneBrand } from "./scenes/SceneBrand";
 import { SceneAIGenerator } from "./scenes/SceneAIGenerator";
@@ -24,6 +25,14 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <Folder name="Kostos360">
+        <Composition
+          id="Kostos360-IA-Vs-Kostos-9x16"
+          component={IaGenericaVsKostosVideo}
+          durationInFrames={IA_VS_KOSTOS_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
         <Composition
           id="Kostos360-Educativo-APU-9x16"
           component={EducativoApuNoCodificadoVideo}

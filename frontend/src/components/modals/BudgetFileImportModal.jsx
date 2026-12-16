@@ -182,6 +182,10 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
           description: target.description,
           unit: target.unit || 'und',
           code: target.code || null,
+          target_unit_price: Number(target.unit_price) > 0 ? Number(target.unit_price) : null,
+          fcas_percent: header.fcas_percent ?? null,
+          admin_percent: header.admin_percent ?? null,
+          profit_percent: header.profit_percent ?? null,
         });
 
         if (autoGenCancelledRef.current) break;
@@ -276,6 +280,10 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
         description: item.description,
         unit: item.unit || 'und',
         code: item.code || null,
+        target_unit_price: Number(item.unit_price) > 0 ? Number(item.unit_price) : null,
+        fcas_percent: header.fcas_percent ?? null,
+        admin_percent: header.admin_percent ?? null,
+        profit_percent: header.profit_percent ?? null,
       });
       const partida = result.partida || {};
       const suppliedCode = String(item.code || '').trim();

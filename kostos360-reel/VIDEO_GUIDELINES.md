@@ -9,7 +9,7 @@ Reglas obligatorias antes de crear o renderizar cualquier composición nueva en 
 
 ## 2. Centrado y composición (9:16 — 1080×1920)
 - Todas las escenas deben centrar su contenido verticalmente (`display: "flex"`, `flexDirection: "column"`, `justifyContent: "center"`) con padding equilibrado (`110px 80px`).
-- Evitar bloques pegados arriba dejando la mitad inferior vacía.
+- **Redistribución vertical en diapositivas con aire:** cuando una escena tenga pocas tarjetas (3–4) o bloques cortos y sobre espacio vertical arriba y abajo, **no agrupar todo apretado al centro**; ampliar la separación entre tarjetas (`gap: 36–48px`) o distribuirlas con `justifyContent: "space-between"` dentro de márgenes seguros (`padding: "150px 80px"`) para aprovechar ~`70–80 %` del alto `1920px`.
 
 ## 3. Transiciones, lectura y duración
 - Usar `REEL_TRANSITION_FRAMES = 36` (`1,2 s` a 30 fps) con `springTiming({ config: { damping: 200 }, durationInFrames: 36 })`.
@@ -32,7 +32,8 @@ Reglas obligatorias antes de crear o renderizar cualquier composición nueva en 
 - Si el video muestra un APU, presupuesto o estadística de plataforma, usar datos reales verificados en BD/código (incluyendo `costos_config` como `fcas`, administración y utilidad) y la fórmula real (`frontend/src/utils/apuCalculations.js`).
 - No inventar precios ni prometer resultados sin revisión ("borrador técnico listo para revisar").
 
-## 6. Verificación antes de entregar
+## 6. Verificación antes de entregar y tamaño para WhatsApp
 1. Ejecutar `npx tsc --noEmit`.
 2. Renderizar fotogramas de control (`npx remotion still`) en escenas clave, especialmente **40–50 frames antes del final de escenas densas**, para confirmar que todo texto/tarjeta terminó de aparecer y está centrado.
 3. En Windows, si `AppData\Local\Temp` da `Permission denied`, usar una carpeta temporal local (`$env:TEMP="$PWD\.render-tmp"; $env:TMP="$PWD\.render-tmp"`) y eliminarla al terminar.
+4. **Límite de peso para Estados (`< 9.5 MB`):** usar `--crf=24` en `remotion render` o comprimir con `ffmpeg` (`-c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 128k`) si el MP4 supera `9.5 MB`.
