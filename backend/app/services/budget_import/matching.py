@@ -71,6 +71,8 @@ def _is_coded(cov_par: Optional[str]) -> bool:
 
 
 def _exact_code_rows(db: Session, code: str) -> List[Any]:
+    if not _is_coded(code):
+        return []
     normalized = _normalize_code(code)
     if not normalized or len(normalized) < 4:
         return []

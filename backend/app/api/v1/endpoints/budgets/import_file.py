@@ -1011,11 +1011,16 @@ def commit_budget_import(
             items_created += 1
 
         # Post-procesamiento y calibración determinista obligatoria para el FLUJO ESTÁNDAR / IMÁGENES / LISTADOS
-        # En la importación de Libros de APUs de Excel (excel_apu) o importación directa sin cruce, se omite.
+        # En la importación de Libros de APUs de Excel (excel_apu), importación directa o presupuestos con P.U. objetivo, se omite
+        # para no alterar los rendimientos ya calibrados al P.U. del archivo.
+        has_target_prices = any(
+            (not it.is_chapter and float(getattr(it, "unit_price", 0.0) or 0.0) > 0)
+            for it in payload.items
+        )
         is_apu_workbook_flow = (payload.source_type == "excel_apu") or any(
             it.apu_source == "excel_apu" for it in payload.items
         )
-        if not is_apu_workbook_flow and not is_direct_import:
+        if not is_apu_workbook_flow and not is_direct_import and not has_target_prices:
             try:
                 has_uncalibrated = any(
                     (not it.is_chapter and float(it.performance or 1.0) <= 1.0 and it.unit not in ("gl", "glb", "sg"))
