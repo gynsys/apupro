@@ -78,11 +78,11 @@ _NUMBERED_CHAPTER_RE = re.compile(
     r"^(?:[A-Z]?\d{1,3}(?:\.\d{1,2})?|[IVXLCDM]{1,6})\s*[\.\)\-:]\s+\S", re.IGNORECASE
 )
 _INLINE_CODE_LINE_RE = re.compile(
-    r"^(?:E?S/C|E\d+\s+S/C|[A-Z]{1,5}\s+S/C|[A-Z]{1,5}[\.\-]?\d[\w\.\-/]*)$",
+    r"^(?=.*(?:\d|S/C))[A-Z0-9][A-Z0-9\.\-/\s]{0,30}$",
     re.IGNORECASE,
 )
 _INLINE_CODE_PREFIX_RE = re.compile(
-    r"^((?:E?S/C|E\d+\s+S/C|[A-Z]{1,5}\s+S/C|[A-Z]{1,5}[\.\-]?\d[\w\.\-/]{2,}))\s+([A-ZÁÉÍÓÚÑ].{8,})$"
+    r"^((?:[A-Z]{0,5}\.?S/C|[A-Z]{1,5}[\.\-]?\d[\w\.\-/]*(?:\s+S/C)?))\s+([A-ZÁÉÍÓÚÑ].{8,})$"
 )
 
 
@@ -98,12 +98,18 @@ def _split_inline_code_and_description(raw_value: Any) -> Tuple[str, str]:
     if len(lines) >= 2:
         first_line = lines[0]
         rest = " ".join(lines[1:]).strip()
-        if len(first_line) <= 32 and _INLINE_CODE_LINE_RE.match(first_line) and len(rest) >= 3:
+        # Si la primera línea es corta, sin demasiados espacios (no es oración) y contiene dígitos o S/C, es código
+        if (
+            len(first_line) <= 32
+            and first_line.count(" ") <= 2
+            and _INLINE_CODE_LINE_RE.match(first_line)
+            and len(rest) >= 3
+        ):
             return first_line, rest
 
     single_line = " ".join(lines) if lines else re.sub(r"\s+", " ", raw_text).strip()
     m = _INLINE_CODE_PREFIX_RE.match(single_line)
-    if m and len(m.group(1)) <= 25:
+    if m and len(m.group(1)) <= 28:
         return m.group(1).strip(), m.group(2).strip()
 
     return "", single_line
