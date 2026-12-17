@@ -106,6 +106,42 @@ const Cost360Dashboard = () => {
   });
 
   const [catalogStats, setCatalogStats] = useState({ total_items: 16859, database_id: 'master' });
+  const wasSearchingRef = useRef(false);
+
+  useEffect(() => {
+    if (loading) {
+      wasSearchingRef.current = true;
+      return;
+    }
+    if (!wasSearchingRef.current) return;
+    wasSearchingRef.current = false;
+
+    if (activeTab !== 'partidas' || totalItems <= 0) return;
+
+    const formattedCount = new Intl.NumberFormat('es-VE').format(totalItems);
+    const label = (search || searchCovenin)
+      ? (totalItems === 1 ? 'coincidencia' : 'coincidencias')
+      : (totalItems === 1 ? 'Partida' : 'Partidas');
+
+    toast.custom(
+      (t) => (
+        <div
+          className={`mb-7 md:mb-0 inline-flex items-center gap-2 px-3.5 py-2 bg-slate-900/95 text-white rounded-full text-xs font-semibold shadow-xl backdrop-blur border border-slate-700/70 transition-all duration-200 ${
+            t.visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
+          <span className="font-bold text-white">{formattedCount}</span>
+          <span className="text-slate-200 font-medium">{label}</span>
+        </div>
+      ),
+      {
+        id: 'costbase-results-count',
+        duration: 2800,
+        position: 'bottom-right',
+      }
+    );
+  }, [loading, totalItems, search, searchCovenin, activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -480,18 +516,6 @@ const Cost360Dashboard = () => {
               isSearching={loading}
               onSearch={handleSearch}
             />
-
-            {totalItems > 0 && (
-              <div className="absolute -bottom-3 left-6 z-20 pointer-events-none">
-                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-slate-900/90 text-white rounded-full text-xs font-semibold shadow-lg backdrop-blur border border-slate-700/60 pointer-events-auto select-none transition-all">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-                  <span className="font-bold text-white">{new Intl.NumberFormat('es-VE').format(totalItems)}</span>
-                  <span className="text-slate-300 font-medium">
-                    {search ? (totalItems === 1 ? 'coincidencia' : 'coincidencias') : (totalItems === 1 ? 'Partida' : 'Partidas')}
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* ── ZONE 5: Results list ──────────────────────── */}
