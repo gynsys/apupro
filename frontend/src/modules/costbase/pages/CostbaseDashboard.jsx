@@ -67,7 +67,7 @@ const Cost360Dashboard = () => {
   // Costos desde contexto global
   const { costosConfig, updateCostosConfig, loading: loadingCostos } = useUserCostos();
   const [draft, setDraft] = useState(null);
-  const [mobileCostosOpen, setMobileCostosOpen] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const currentCostos = draft ?? costosConfig;
 
   const handleCostoChange = (key, value) => {
@@ -215,7 +215,7 @@ const Cost360Dashboard = () => {
 
       <div className="rounded-none sm:rounded-2xl overflow-hidden shrink-0" style={glassStrong}>
         <div
-          className="px-3 py-2 sm:px-6 sm:py-5 flex items-center gap-2.5 sm:gap-4"
+          className="hidden md:flex px-4 sm:px-6 py-3.5 sm:py-5 items-center gap-3 sm:gap-4"
           style={{
             background: 'linear-gradient(90deg, rgba(37,99,235,0.08) 0%, rgba(99,102,241,0.04) 100%)',
             borderBottom: '1px solid rgba(148,163,255,0.2)',
@@ -266,15 +266,123 @@ const Cost360Dashboard = () => {
           </div>
         </div>
 
-        <div className="px-3 sm:px-4 flex flex-col lg:flex-row justify-between items-stretch lg:items-end gap-3 pt-2 pb-2">
-          <div className="flex gap-1 overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0 shrink-0">
+        {/* Barra inferior en acordeón para móvil */}
+        <div className="md:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileControlsOpen((prev) => !prev)}
+            aria-expanded={mobileControlsOpen}
+            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50/70 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <FiSliders size={14} className="text-blue-600 shrink-0" />
+              <span className="truncate">
+                {TABS.find((t) => t.key === activeTab)?.label || 'Partidas'} · {selectedDatabase === 'master' ? 'Base Maestra' : (activeDbMeta?.name || selectedDatabase)}
+              </span>
+            </span>
+            <span className="flex items-center gap-1 text-[11px] font-bold text-blue-600 shrink-0">
+              {mobileControlsOpen ? 'Ocultar' : 'Opciones'}
+              {mobileControlsOpen ? <FiChevronUp size={15} /> : <FiChevronDown size={15} />}
+            </span>
+          </button>
+
+          {mobileControlsOpen && (
+            <div className="px-3 pb-3 pt-2 border-t border-slate-200/70 flex flex-col gap-2.5 bg-white/60">
+              <div className="flex gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                {TABS.map(({ key, label, Icon }) => {
+                  const active = activeTab === key;
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => setActiveTab(key)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${
+                        active
+                          ? 'text-blue-700 border-blue-500 bg-blue-50'
+                          : 'text-slate-600 border-slate-200 bg-white/80'
+                      }`}
+                    >
+                      <Icon size={13} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-4 gap-1.5 items-end">
+                  <div className="flex flex-col items-center">
+                    <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Utilidad</label>
+                    <DecimalInput
+                      value={currentCostos?.porcentajeUtilidad ?? 0}
+                      onChange={(val) => handleCostoChange('porcentajeUtilidad', val)}
+                      className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="flex flex-col items-center">
+                    <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Admin</label>
+                    <DecimalInput
+                      value={currentCostos?.porcentajeAdministracion ?? 0}
+                      onChange={(val) => handleCostoChange('porcentajeAdministracion', val)}
+                      className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="flex flex-col items-center">
+                    <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">IVA %</label>
+                    <DecimalInput
+                      value={currentCostos?.iva ?? 0}
+                      onChange={(val) => handleCostoChange('iva', val)}
+                      className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="flex flex-col items-center">
+                    <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">F.C.A.S %</label>
+                    <DecimalInput
+                      value={currentCostos?.fcas ?? 0}
+                      onChange={(val) => handleCostoChange('fcas', val)}
+                      className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={handleSaveCostos}
+                  disabled={!draft || loadingCostos}
+                  className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors touch-target flex items-center justify-center cursor-pointer"
+                >
+                  {loadingCostos ? 'Guardando…' : 'Guardar'}
+                </button>
+              </div>
+
+              <select
+                value={selectedDatabase}
+                onChange={(e) => handleSelectDatabase(e.target.value)}
+                className="bg-white border-2 border-slate-300 text-slate-700 text-xs font-medium rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 shadow-sm transition-all w-full appearance-none min-h-[38px]"
+                style={{
+                  backgroundImage: 'url("data:image/svg+xml,%3csvg xmlns=\'http://www.w3.org/2000/svg\' fill=\'none\' viewBox=\'0 0 20 20\'%3e%3cpath stroke=\'%236b7280\' stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'1.5\' d=\'M6 8l4 4 4-4\'/%3e%3c/svg%3e")',
+                  backgroundPosition: 'right 0.5rem center',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundSize: '1.5em 1.5em',
+                  paddingRight: '2.5rem',
+                }}
+              >
+                <option value="master">Base Maestra (Defecto)</option>
+                {databases.filter(db => db.id !== 'master' && db.is_master !== true).map(db => (
+                  <option key={db.id} value={db.id}>{db.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {/* Barra inferior vista PC (sin cambios) */}
+        <div className="hidden md:flex px-4 flex-col lg:flex-row justify-between items-stretch lg:items-end gap-3 pt-2 pb-2">
+          <div className="flex gap-1 overflow-x-auto no-scrollbar pb-1 shrink-0">
             {TABS.map(({ key, label, Icon }) => {
               const active = activeTab === key;
               return (
                 <button
                   key={key}
                   onClick={() => setActiveTab(key)}
-                  className={`flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 transition-all duration-200 whitespace-nowrap btn-borde-azul-redondeado ${
+                  className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-xl border-b-2 transition-all duration-200 whitespace-nowrap btn-borde-azul-redondeado ${
                     active
                       ? 'text-blue-700 border-blue-600 bg-blue-50/60'
                       : 'text-slate-500 border-transparent'
@@ -287,76 +395,9 @@ const Cost360Dashboard = () => {
             })}
           </div>
 
-          <div className="flex flex-col sm:flex-row flex-wrap gap-2 sm:gap-3 items-stretch sm:items-end pb-0.5 sm:pb-1">
-            {/* Acordeón de costos para móvil */}
-            <div className="md:hidden rounded-xl border border-slate-200/80 bg-white/75 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setMobileCostosOpen((prev) => !prev)}
-                aria-expanded={mobileCostosOpen}
-                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50/80 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <FiSliders size={14} className="text-blue-600 shrink-0" />
-                  <span className="truncate">
-                    Util {currentCostos?.porcentajeUtilidad ?? 0}% · Admin {currentCostos?.porcentajeAdministracion ?? 0}% · IVA {currentCostos?.iva ?? 0}% · FCAS {currentCostos?.fcas ?? 0}%
-                  </span>
-                </span>
-                {mobileCostosOpen ? (
-                  <FiChevronUp size={16} className="text-slate-500 shrink-0" />
-                ) : (
-                  <FiChevronDown size={16} className="text-slate-500 shrink-0" />
-                )}
-              </button>
-              {mobileCostosOpen && (
-                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-slate-200/70 flex flex-col gap-2 bg-white/90">
-                  <div className="grid grid-cols-4 gap-1.5 items-end">
-                    <div className="flex flex-col items-center">
-                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Utilidad</label>
-                      <DecimalInput
-                        value={currentCostos?.porcentajeUtilidad ?? 0}
-                        onChange={(val) => handleCostoChange('porcentajeUtilidad', val)}
-                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div className="flex flex-col items-center">
-                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Admin</label>
-                      <DecimalInput
-                        value={currentCostos?.porcentajeAdministracion ?? 0}
-                        onChange={(val) => handleCostoChange('porcentajeAdministracion', val)}
-                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div className="flex flex-col items-center">
-                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">IVA %</label>
-                      <DecimalInput
-                        value={currentCostos?.iva ?? 0}
-                        onChange={(val) => handleCostoChange('iva', val)}
-                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div className="flex flex-col items-center">
-                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">F.C.A.S %</label>
-                      <DecimalInput
-                        value={currentCostos?.fcas ?? 0}
-                        onChange={(val) => handleCostoChange('fcas', val)}
-                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleSaveCostos}
-                    disabled={!draft || loadingCostos}
-                    className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors touch-target flex items-center justify-center cursor-pointer"
-                  >
-                    {loadingCostos ? 'Guardando…' : 'Guardar'}
-                  </button>
-                </div>
-              )}
-            </div>
-
+          <div className="flex flex-row flex-wrap gap-3 items-end pb-1">
             {/* Inputs de costos (vista PC sin cambios) */}
-            <div className="hidden md:flex flex-row items-end gap-2">
+            <div className="flex flex-row items-end gap-2">
               <div className="flex gap-2 items-end">
                 <div className="flex flex-col items-center">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Utilidad</label>
