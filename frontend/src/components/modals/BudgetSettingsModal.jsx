@@ -306,6 +306,7 @@ export default function BudgetSettingsModal({ budget, onClose, onSave }) {
                   >
                     <option value="USD">Dólares (USD)</option>
                     <option value="BS">Bolívares (BS)</option>
+                    <option value="VES">Bolívares (VES)</option>
                   </select>
                 </div>
                 <div className="flex flex-col gap-2">

@@ -44,8 +44,8 @@ export function calculateItemBreakdown(item, budget = {}) {
 
   if (!item || item.is_chapter) return zeroBreakdown;
 
-  const curr = budget?.currency || item?.currency || 'USD';
-  const exRate = (curr === 'BS' || curr === 'Bs' || curr === 'Bs.')
+  const curr = String(budget?.currency || item?.currency || 'USD').trim().toUpperCase();
+  const exRate = (curr === 'BS' || curr === 'BS.' || curr === 'VES')
     ? (parseFloat(budget?.exchange_rate ?? item?.exchange_rate) || 1.0)
     : 1.0;
 

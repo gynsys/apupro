@@ -1,9 +1,11 @@
 """Orquestador del importador de presupuestos desde archivo."""
 import logging
+import statistics
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
+from app.db.models.cost360 import CostItem
 
 from .apu_workbook import extract_from_apu_workbook, is_apu_workbook
 from .errors import BudgetImportError, FileExtractionError
@@ -164,6 +166,55 @@ def build_preview(data: bytes, filename: str, db: Session, mode: str = "budget")
     header["client_name"] = (header.get("client_name") or None)
     raw_iva = header.get("iva_percent")
     header["iva_percent"] = float(raw_iva) if (raw_iva is not None and float(raw_iva) >= 1.0) else 16.0
+
+    # Calcular tasa implícita Bs./USD al vuelo comparando PU del archivo vs PU en USD de la Base Maestra
+    suggested_rate: Optional[float] = None
+    if header["currency"] == "VES" and not is_direct_no_cross:
+        matched_codes = list({
+            str(it["selected_cod_par"]).strip()
+            for it in items
+            if not it.get("is_chapter") and it.get("selected_cod_par") and float(it.get("unit_price") or 0.0) > 0
+        })
+        if matched_codes:
+            try:
+                cost_rows = db.query(CostItem).filter(CostItem.CodPar.in_(matched_codes)).all()
+                pu_map: Dict[str, float] = {}
+                for ci in cost_rows:
+                    cod = str(ci.CodPar).strip()
+                    pre_uni = float(ci.PreUni or 0.0)
+                    if pre_uni <= 0:
+                        perf = float(ci.RenPar or 1.0) or 1.0
+                        mat_c = sum(
+                            float(m.CanIns or 0) * float(m.material.CosMat or 0) * (1 + float(m.Desper or 0) / 100.0)
+                            for m in (ci.apu_materials or []) if m.material
+                        )
+                        eq_d = sum(
+                            float(e.CanIns or 0) * float(e.equipment.CosDia or 0)
+                            for e in (ci.apu_equipments or []) if e.equipment
+                        )
+                        lab_d = sum(
+                            float(l.CanIns or 0) * (float(l.labor.Jornal or 0) + float(l.labor.Bono or 0))
+                            for l in (ci.apu_labors or []) if l.labor
+                        )
+                        cd = mat_c + (eq_d + lab_d) / perf
+                        pre_uni = cd * 1.15 * 1.10
+                    if pre_uni > 0:
+                        pu_map[cod] = pre_uni
+                ratios = []
+                for it in items:
+                    if it.get("is_chapter") or not it.get("selected_cod_par"):
+                        continue
+                    file_pu = float(it.get("unit_price") or 0.0)
+                    base_pu = pu_map.get(str(it["selected_cod_par"]).strip(), 0.0)
+                    if file_pu > 0 and base_pu > 0:
+                        ratio = file_pu / base_pu
+                        if ratio > 1.0:
+                            ratios.append(ratio)
+                if ratios:
+                    suggested_rate = round(float(statistics.median(ratios)), 2)
+            except Exception as exc:
+                logger.warning("No se pudo calcular tasa implícita Bs./USD al vuelo: %s", exc)
+    header["suggested_exchange_rate"] = suggested_rate
 
     return {
         "filename": filename,

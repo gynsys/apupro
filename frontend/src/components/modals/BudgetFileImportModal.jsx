@@ -97,6 +97,8 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
         project_name: detectedProject,
         client_name: data.header?.client_name || '',
         currency: data.header?.currency || 'USD',
+        exchange_rate: data.header?.suggested_exchange_rate || 1.0,
+        suggested_exchange_rate: data.header?.suggested_exchange_rate || null,
         fcas_percent: data.header?.fcas_percent,
         admin_percent: data.header?.admin_percent,
         profit_percent: data.header?.profit_percent,
@@ -183,6 +185,8 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
           unit: target.unit || 'und',
           code: target.code || null,
           target_unit_price: Number(target.unit_price) > 0 ? Number(target.unit_price) : null,
+          currency: header.currency || 'USD',
+          exchange_rate: importStrategy === 'direct' ? 1.0 : (Number(header.exchange_rate) || 1.0),
           fcas_percent: header.fcas_percent ?? null,
           admin_percent: header.admin_percent ?? null,
           profit_percent: header.profit_percent ?? null,
@@ -281,6 +285,8 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
         unit: item.unit || 'und',
         code: item.code || null,
         target_unit_price: Number(item.unit_price) > 0 ? Number(item.unit_price) : null,
+        currency: header.currency || 'USD',
+        exchange_rate: importStrategy === 'direct' ? 1.0 : (Number(header.exchange_rate) || 1.0),
         fcas_percent: header.fcas_percent ?? null,
         admin_percent: header.admin_percent ?? null,
         profit_percent: header.profit_percent ?? null,
@@ -355,6 +361,7 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
         project_name: finalProject,
         client_name: header.client_name?.trim() || null,
         currency: header.currency,
+        exchange_rate: importStrategy === 'direct' ? 1.0 : (Number(header.exchange_rate) || 1.0),
         fcas_percent: header.fcas_percent || null,
         admin_percent: header.admin_percent || null,
         profit_percent: header.profit_percent || null,
@@ -643,6 +650,26 @@ export default function BudgetFileImportModal({ isOpen, file, onClose, onCreated
                     />
                   </label>
                 </div>
+                {header.currency === 'VES' && importStrategy !== 'direct' && (
+                  <div className="sm:col-span-2 bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-xs text-amber-950">
+                      <div className="font-bold">Tasa de cambio (Bs. / USD)</div>
+                      <div className="text-[11px] text-amber-800">
+                        {header.suggested_exchange_rate
+                          ? `Tasa implícita calculada del archivo: ${header.suggested_exchange_rate} Bs./USD (puedes editarla).`
+                          : 'Ingresa la tasa Bs./USD para convertir los precios de la Base Maestra (USD) a Bolívares.'}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={header.exchange_rate ?? 1}
+                      onChange={(event) => setHeader({ ...header, exchange_rate: event.target.value === '' ? '' : (parseFloat(event.target.value) || 0) })}
+                      className="w-32 px-3 py-1.5 border border-amber-300 rounded-xl text-xs font-bold text-amber-950 bg-white outline-none focus:border-sky-600"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Métricas y Acciones Rápidas */}

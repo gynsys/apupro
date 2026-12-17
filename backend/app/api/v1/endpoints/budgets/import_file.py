@@ -111,6 +111,7 @@ class PreviewHeader(BaseModel):
     project_name: Optional[str] = None
     client_name: Optional[str] = None
     currency: str = "USD"
+    suggested_exchange_rate: Optional[float] = None
     fcas_percent: Optional[float] = None
     admin_percent: Optional[float] = None
     profit_percent: Optional[float] = None
@@ -131,6 +132,8 @@ class GenerateApuRequest(BaseModel):
     unit: str = Field(default="und", max_length=20)
     code: Optional[str] = None
     target_unit_price: Optional[float] = None
+    currency: Optional[str] = "USD"
+    exchange_rate: Optional[float] = 1.0
     fcas_percent: Optional[float] = None
     admin_percent: Optional[float] = None
     profit_percent: Optional[float] = None
@@ -210,6 +213,7 @@ class CommitRequest(BaseModel):
     project_name: Optional[str] = Field(default=None, max_length=250)
     client_name: Optional[str] = Field(default=None, max_length=250)
     currency: str = "USD"
+    exchange_rate: Optional[float] = 1.0
     items: List[CommitItem]
     source_filename: Optional[str] = None
     source_type: Optional[str] = "budget"
@@ -569,9 +573,16 @@ def generate_import_apu(
         fcas_pct = float(payload.fcas_percent) if (payload.fcas_percent is not None) else float(getattr(costos, "fcas", 0.0) or 0.0)
         admin_pct = float(payload.admin_percent) if (payload.admin_percent is not None) else float(getattr(costos, "porcentajeAdministracion", 15.0) or 15.0)
         profit_pct = float(payload.profit_percent) if (payload.profit_percent is not None) else float(getattr(costos, "porcentajeUtilidad", 10.0) or 10.0)
+        curr_up = str(payload.currency or "USD").strip().upper()
+        ex_rate = float(payload.exchange_rate or 1.0)
+        effective_target_pu = (
+            float(payload.target_unit_price) / ex_rate
+            if (curr_up in ("VES", "BS", "BS.") and ex_rate > 1.0)
+            else float(payload.target_unit_price)
+        )
         _calibrate_apu_to_target_unit_price(
             result=result,
-            target_unit_price=float(payload.target_unit_price),
+            target_unit_price=effective_target_pu,
             fcas_percent=fcas_pct,
             admin_percent=admin_pct,
             profit_percent=profit_pct,
@@ -815,6 +826,10 @@ def commit_budget_import(
     else:
         final_labor_bonus = 0.0 if getattr(costos, "fcasBonoInFcas", False) else (getattr(costos, "fcasLaborBonus", 0.0) or 0.0)
 
+    budget_rate = 1.0 if is_direct_import else (
+        float(payload.exchange_rate) if (payload.exchange_rate and float(payload.exchange_rate) > 0) else 1.0
+    )
+
     budget = Budget(
         user_id=str(current_user.id),
         name=payload.name.strip(),
@@ -822,7 +837,7 @@ def commit_budget_import(
         project_name=(payload.project_name or payload.name).strip(),
         client_name=(payload.client_name or None),
         currency=payload.currency,
-        exchange_rate=1.0,
+        exchange_rate=budget_rate,
         fcas_percent=fcas_val,
         admin_percent=admin_val,
         profit_percent=profit_val,

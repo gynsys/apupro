@@ -42,7 +42,8 @@ export default function ApuEditorUI({
   } = settings || {};
 
   const isBonoInFcas = bono_in_fcas === true || (bono_in_fcas !== false && fcas_percent >= 1000);
-  const exRate = currency === 'BS' ? (exchange_rate || 1.0) : 1.0;
+  const currNorm = String(currency || 'USD').trim().toUpperCase();
+  const exRate = (currNorm === 'BS' || currNorm === 'BS.' || currNorm === 'VES') ? (exchange_rate || 1.0) : 1.0;
 
   // ── Calculations (Delegated to Single Source of Truth) ─────────────────────
   const costos = calculateItemBreakdown(item, settings);

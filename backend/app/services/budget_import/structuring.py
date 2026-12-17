@@ -27,6 +27,7 @@ _ITEM_SCHEMA = """{
       "descripcion": "descripción de la partida",
       "unidad": "m2, m3, m, und, pza, kg, gl, etc.",
       "cantidad": 0.0,
+      "precio_unitario": 0.0,
       "is_chapter": false
     }
   ]
@@ -76,7 +77,7 @@ REGLAS OBLIGATORIAS:
 2. Cada fila de la tabla debe ser una partida. NO inventes partidas que no estén en el texto.
 3. Ignora por completo: totales, subtotales, IVA, montos globales, fechas, números de página, firmas, sellos, membretes y textos legales.
 4. Si una fila es un título de capítulo/sección/rubro (por ejemplo "CAPÍTULO I: DEMOLICIONES") y no tiene cantidad, marca "is_chapter": true, "cantidad": 0 y "unidad": "".
-5. Si la cantidad aparece con coma decimal venezolana (ej. "25,50"), conviértela a número: 25.5.
+5. Si la cantidad o el precio unitario aparecen con coma decimal venezolana (ej. "25,50" o "14.141,78"), conviértelos a número decimal (25.5, 14141.78). Extrae el precio_unitario exacto de cada partida (verificando que Cantidad × Precio Unitario ≈ Total).
 6. Si la unidad no aparece pero la partida sí, usa "und". No inventes unidades técnicas.
 7. No repitas partidas idénticas. Mantén el orden del documento.
 8. Si el documento no contiene partidas de obra, devuelve "items": [].
@@ -121,6 +122,7 @@ def _normalize_item(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     unit = _normalize_unit(unit_raw) if unit_raw is not None else ""
 
     quantity = parse_quantity(_first(raw, ["cantidad", "quantity", "metrado", "cant"]))
+    unit_price = parse_quantity(_first(raw, ["precio_unitario", "unit_price", "pu", "precio"]))
     is_chapter = _as_bool(_first(raw, ["is_chapter", "es_capitulo", "capitulo", "chapter"]))
     if not is_chapter and quantity is None and not unit:
         # Filas sin cantidad ni unidad suelen ser títulos de capítulo.
@@ -133,6 +135,7 @@ def _normalize_item(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "description": description[:600],
             "unit": "",
             "quantity": 0.0,
+            "unit_price": 0.0,
             "is_chapter": True,
         }
 
@@ -143,6 +146,7 @@ def _normalize_item(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "description": description[:600],
         "unit": unit,
         "quantity": float(quantity or 0.0),
+        "unit_price": float(unit_price or 0.0),
         "is_chapter": False,
     }
 
