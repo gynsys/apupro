@@ -8,6 +8,10 @@ import { BusquedaFiltrosVideo, BUSQUEDA_FILTROS_TOTAL_FRAMES } from "./BusquedaF
 import { CalculadoraFcasVideo, CALCULADORA_FCAS_TOTAL_FRAMES } from "./CalculadoraFcasVideo";
 import { EducativoApuNoCodificadoVideo, EDUCATIVO_APU_TOTAL_FRAMES } from "./EducativoApuNoCodificadoVideo";
 import { IaGenericaVsKostosVideo, IA_VS_KOSTOS_TOTAL_FRAMES } from "./IaGenericaVsKostosVideo";
+import { KostosLogoAnimated } from "./components/KostosLogoAnimated";
+import { KostosOutroAnimated } from "./components/KostosOutroAnimated";
+import { BusquedaInversaVideo, BUSQUEDA_INVERSA_TOTAL_FRAMES } from "./BusquedaInversaVideo";
+import { EndometriosisStatsVideo, ENDO_STATS_TOTAL_FRAMES } from "./EndometriosisStatsVideo";
 import { SceneHook } from "./scenes/SceneHook";
 import { SceneBrand } from "./scenes/SceneBrand";
 import { SceneAIGenerator } from "./scenes/SceneAIGenerator";
@@ -25,6 +29,38 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <Folder name="Kostos360">
+        <Composition
+          id="DraMariel-Endometriosis-Stats-9x16"
+          component={EndometriosisStatsVideo}
+          durationInFrames={ENDO_STATS_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-Busqueda-Inversa-9x16"
+          component={BusquedaInversaVideo}
+          durationInFrames={BUSQUEDA_INVERSA_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-Outro-Preview-9x16"
+          component={KostosOutroAnimated}
+          durationInFrames={160}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
+        <Composition
+          id="Kostos360-Logo-Preview-9x16"
+          component={KostosLogoAnimated}
+          durationInFrames={120}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
         <Composition
           id="Kostos360-IA-Vs-Kostos-9x16"
           component={IaGenericaVsKostosVideo}

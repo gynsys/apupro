@@ -130,7 +130,7 @@ function App() {
                     <Route
                       path="ai-generator"
                       element={
-                        <ProtectedRoute>
+                        <ProtectedRoute allowGuest>
                           <AIApuGeneratorPage />
                         </ProtectedRoute>
                       }
@@ -250,7 +250,7 @@ function App() {
                   <Route
                     path="/:slug/costbase/ai-generator"
                     element={
-                      <ProtectedRoute>
+                      <ProtectedRoute allowGuest>
                         <AIApuGeneratorPage />
                       </ProtectedRoute>
                     }
@@ -274,7 +274,7 @@ function App() {
                   <Route
                     path="/:slug/cost360/ai-generator"
                     element={
-                      <ProtectedRoute>
+                      <ProtectedRoute allowGuest>
                         <AIApuGeneratorPage />
                       </ProtectedRoute>
                     }

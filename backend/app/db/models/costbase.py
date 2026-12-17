@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, ForeignKey, Integer, DateTime, Text
+from sqlalchemy import Boolean, Column, String, Float, ForeignKey, Integer, DateTime, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.db.base import Base
@@ -129,3 +129,20 @@ class MaterialSynonym(Base):
     provider_text = Column(String, unique=True, index=True)
     CodMat = Column(String, ForeignKey("cost360_materials.CodMat"))
     confidence = Column(Float, default=1.0)
+
+
+class AiApuGenerationLog(Base):
+    """Registro persistente de cada generación de APU con IA para estadísticas de uso."""
+    __tablename__ = "ai_apu_generation_logs"
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    user_id = Column(Integer, nullable=True, index=True)
+    user_email = Column(String, nullable=True)
+    is_guest = Column(Boolean, default=False, nullable=False, index=True)
+    guest_id = Column(String, nullable=True, index=True)
+    ip_address = Column(String, nullable=True)
+    engine = Column(String, default="rag", nullable=False, index=True)
+    prompt_preview = Column(String, nullable=True)
+    cod_par = Column(String, nullable=True)
+    status = Column(String, default="completed", nullable=False)
+    latency_ms = Column(Float, nullable=True)

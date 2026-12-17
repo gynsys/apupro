@@ -49,7 +49,7 @@ export default function SubscriptionRequestModal({ isOpen, onClose, limitType })
       return 'Activa el Plan IA para desbloquear herramientas avanzadas y bases personalizadas.';
     }
     if (limitType === 'apu') {
-      return 'Has alcanzado el límite de 3 APUs gratuitos con Inteligencia Artificial. Activa el Plan IA para seguir generando APUs y usar las herramientas con IA.';
+      return 'Has alcanzado el límite de 2 APUs gratuitos con Inteligencia Artificial. Activa el Plan IA para seguir generando APUs y usar las herramientas con IA.';
     }
     return 'Activa el Plan IA para desbloquear todas las funciones con Inteligencia Artificial.';
   };

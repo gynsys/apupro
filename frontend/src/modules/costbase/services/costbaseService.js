@@ -16,13 +16,29 @@ const cost360ApiClient = axios.create({
   withCredentials: true, // Include httpOnly cookies
 });
 
+const getOrCreateGuestId = () => {
+  try {
+    let gid = localStorage.getItem('costbase_guest_id');
+    if (!gid) {
+      gid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `guest-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('costbase_guest_id', gid);
+    }
+    return gid;
+  } catch {
+    return 'guest-anon';
+  }
+};
+
 // Adjuntar token Bearer de localStorage si existe (soporte para ambos esquemas de auth)
 cost360ApiClient.interceptors.request.use((config) => {
+  config.headers = config.headers || {};
   const token = localStorage.getItem('arko_admin_token') || localStorage.getItem('token') || localStorage.getItem('access_token');
   if (token) {
-    config.headers = config.headers || {};
     config.headers['Authorization'] = `Bearer ${token}`;
   }
+  config.headers['X-Guest-Id'] = getOrCreateGuestId();
   return config;
 });
 
@@ -277,6 +293,16 @@ export const getMasterItems = async (limit = 10000, search = '', database_id = '
 
 export const getGlobalAiEngineMode = async () => {
   const response = await cost360ApiClient.get('/ai-engine-mode');
+  return response.data;
+};
+
+export const getGuestAiQuota = async () => {
+  const response = await cost360ApiClient.get('/guest-ai-quota');
+  return response.data;
+};
+
+export const getAiApuStats = async () => {
+  const response = await cost360ApiClient.get('/ai-apu-stats');
   return response.data;
 };
 

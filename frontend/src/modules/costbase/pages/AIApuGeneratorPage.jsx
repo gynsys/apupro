@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { Loader, Save, Printer, Zap, CheckCircle2, AlertCircle, AlertTriangle, FileCode } from 'lucide-react';
+import { Loader, Save, Printer, Zap, CheckCircle2, AlertCircle, AlertTriangle, FileCode, BarChart3, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
 import { AuthContext } from '../../../context/AuthContext';
 import { useUserCostos } from '../../../context/UserCostosContext';
 import { saveCustomApu, fetchApuDetails } from '../services/cost360Service';
+import { getGuestAiQuota, getAiApuStats } from '../services/costbaseService';
 import { cost360DatabaseService } from '../../../services/cost360DatabaseService';
 import { useCost360Search } from '../hooks/useCost360Search';
 import { saveDebugJsonFile } from '../../../utils/debugStorage';
@@ -54,6 +55,10 @@ export default function AIApuGeneratorPage() {
   const [selectedDatabase, setSelectedDatabase] = useState('master');
   const [saveAlertState, setSaveAlertState] = useState(null);
   const [isRedirectingToBot, setIsRedirectingToBot] = useState(false);
+  const [guestQuota, setGuestQuota] = useState(null);
+  const [statsModalOpen, setStatsModalOpen] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [aiStats, setAiStats] = useState(null);
 
   // Print state
   const [printModalOpen, setPrintModalOpen] = useState(false);
@@ -85,6 +90,30 @@ export default function AIApuGeneratorPage() {
 
   // Hook generador de APU con IA
   const generator = useApuGenerator({ setSettings });
+
+  useEffect(() => {
+    if (user) {
+      setGuestQuota(null);
+      return;
+    }
+    let mounted = true;
+    getGuestAiQuota()
+      .then((q) => {
+        if (mounted && q) setGuestQuota(q);
+      })
+      .catch(() => {
+        if (mounted) setGuestQuota({ used: 0, limit: 2, remaining: 2 });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user && generator.item?.guest_quota) {
+      setGuestQuota(generator.item.guest_quota);
+    }
+  }, [user, generator.item]);
 
   // Hook del asistente guiado (chatbot)
   const guided = useGuidedAssistant({
@@ -224,6 +253,11 @@ export default function AIApuGeneratorPage() {
 
   const handleSave = async () => {
     if (!generator.item) return;
+    if (!user) {
+      toast('Regístrate gratis para guardar este APU en tu catálogo personal.');
+      navigate('/register');
+      return;
+    }
     setSaving(true);
     try {
       const desc = generator.item.description || generator.item.descripcion || '';
@@ -464,6 +498,49 @@ export default function AIApuGeneratorPage() {
         setUseTypesafeJev={generator.updateUseTypesafeJev || generator.setUseTypesafeJev}
         isSuperAdmin={isSuperAdmin}
       />
+
+      {/* BANNER CUOTA GRATUITA PARA INVITADOS */}
+      {!user && guestQuota && (
+        <div className="mb-4 px-4 py-2.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
+          <span>
+            <strong>Prueba gratuita sin registro:</strong> te quedan{' '}
+            <span className="font-bold text-sky-700">{guestQuota.remaining} de {guestQuota.limit}</span>{' '}
+            APUs con IA.
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/register')}
+            className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer transition-colors"
+          >
+            Registrarse gratis
+          </button>
+        </div>
+      )}
+
+      {/* BOTÓN ESTADÍSTICAS IA (SOLO SUPERADMIN) */}
+      {isSuperAdmin && (
+        <div className="mb-3 flex justify-end">
+          <button
+            type="button"
+            onClick={async () => {
+              setStatsModalOpen(true);
+              setStatsLoading(true);
+              try {
+                const data = await getAiApuStats();
+                setAiStats(data);
+              } catch (err) {
+                toast.error(err?.response?.data?.detail || 'No se pudieron cargar las estadísticas de IA');
+              } finally {
+                setStatsLoading(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+          >
+            <BarChart3 size={14} />
+            Estadísticas IA
+          </button>
+        </div>
+      )}
 
       {/* PANEL DE IMPORTACIÓN DESDE BD */}
       {creationMode === 'import' && !generator.item && (
@@ -800,6 +877,105 @@ export default function AIApuGeneratorPage() {
         onClose={() => generator.setShowSubscriptionModal(false)}
         limitType="apu"
       />
+
+      {/* MODAL ESTADÍSTICAS DE GENERACIÓN IA (SUPERADMIN) */}
+      {statsModalOpen && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <BarChart3 size={18} className="text-sky-600" />
+                <h3 className="m-0 text-base font-bold text-slate-800">Estadísticas de Generación de APUs con IA</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatsModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4">
+              {statsLoading ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-slate-500 text-sm">
+                  <Loader size={18} className="animate-spin" /> Cargando estadísticas...
+                </div>
+              ) : aiStats ? (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
+                      <div className="text-[11px] font-bold text-sky-700 uppercase">Hoy</div>
+                      <div className="text-2xl font-extrabold text-sky-950">{aiStats.today}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                      <div className="text-[11px] font-bold text-indigo-700 uppercase">Últimos 7 días</div>
+                      <div className="text-2xl font-extrabold text-indigo-950">{aiStats.last_7_days}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <div className="text-[11px] font-bold text-emerald-700 uppercase">Últimos 30 días</div>
+                      <div className="text-2xl font-extrabold text-emerald-950">{aiStats.last_30_days}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
+                      <div className="text-[11px] font-bold text-slate-600 uppercase">Total histórico</div>
+                      <div className="text-2xl font-extrabold text-slate-900">{aiStats.total}</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-xs">
+                    <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-semibold">
+                      Invitados: {aiStats.by_actor?.guests ?? 0}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 font-semibold">
+                      Registrados: {aiStats.by_actor?.registered ?? 0}
+                    </span>
+                    {Object.entries(aiStats.by_engine || {}).map(([eng, cnt]) => (
+                      <span key={eng} className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
+                        {eng}: {cnt}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 text-slate-600 text-left">
+                        <tr>
+                          <th className="px-3 py-2">Fecha</th>
+                          <th className="px-3 py-2">Usuario</th>
+                          <th className="px-3 py-2">Motor</th>
+                          <th className="px-3 py-2">Código</th>
+                          <th className="px-3 py-2">Descripción</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(aiStats.recent || []).map((row) => (
+                          <tr key={row.id} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-500">
+                              {row.created_at ? new Date(row.created_at).toLocaleString() : '-'}
+                            </td>
+                            <td className="px-3 py-2 font-medium text-slate-800">{row.actor}</td>
+                            <td className="px-3 py-2 text-slate-600">{row.engine}</td>
+                            <td className="px-3 py-2 font-mono text-slate-700">{row.cod_par || '-'}</td>
+                            <td className="px-3 py-2 text-slate-700 max-w-xs truncate" title={row.prompt_preview}>
+                              {row.prompt_preview}
+                            </td>
+                          </tr>
+                        ))}
+                        {(!aiStats.recent || aiStats.recent.length === 0) && (
+                          <tr>
+                            <td colSpan={5} className="px-3 py-6 text-center text-slate-400">
+                              Aún no hay generaciones registradas desde la activación del log.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-slate-500">Sin datos.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

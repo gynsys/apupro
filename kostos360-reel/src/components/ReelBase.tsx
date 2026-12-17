@@ -11,8 +11,8 @@ import {
 } from "remotion";
 import { springTiming } from "@remotion/transitions";
 import { BlueprintBackdrop } from "./BlueprintBackdrop";
-import { CenterOutLogoReveal } from "../scenes-v2/SceneV2Intro";
-import { SceneV2Outro } from "../scenes-v2/SceneV2Outro";
+import { KostosLogoAnimated } from "./KostosLogoAnimated";
+import { KostosOutroAnimated } from "./KostosOutroAnimated";
 
 export const REEL_TRANSITION_FRAMES = 36;
 export const REEL_SCENE_ENTER_DELAY = 14;
@@ -58,18 +58,7 @@ export const reveal = (
 });
 
 /** Escena de apertura con el logo oficial de Kostos360 sobre fondo blanco con grilla. */
-export const LogoScene: React.FC = () => (
-  <AbsoluteFill
-    style={{
-      backgroundColor: "#ffffff",
-      backgroundImage:
-        "linear-gradient(to right, rgba(11, 29, 51, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(11, 29, 51, 0.045) 1px, transparent 1px)",
-      backgroundSize: "72px 72px",
-    }}
-  >
-    <CenterOutLogoReveal />
-  </AbsoluteFill>
-);
+export const LogoScene: React.FC = () => <KostosLogoAnimated />;
 
 /** Contenedor opaco para escenas oscuras (sin encabezado falso; el logo va solo al inicio y cierre). */
 export const DarkScene: React.FC<{
@@ -83,7 +72,7 @@ export const DarkScene: React.FC<{
   </AbsoluteFill>
 );
 
-/** Escena de cierre CTA oficial de Kostos360. */
+/** Escena de cierre CTA oficial de Kostos360 con animación de salida. */
 export const ReelOutro: React.FC<{
   readonly ctaLabel?: string;
   readonly domainText?: string;
@@ -93,12 +82,10 @@ export const ReelOutro: React.FC<{
   domainText = "kostos360.com",
   footnote = "16.859 partidas + IA entrenada",
 }) => (
-  <SceneV2Outro
-    name="Cierre Kostos360"
+  <KostosOutroAnimated
     ctaLabel={ctaLabel}
     domainText={domainText}
     footnote={footnote}
-    style={{ backgroundColor: "#ffffff" }}
   />
 );
 

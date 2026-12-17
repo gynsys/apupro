@@ -9,7 +9,7 @@ Reglas obligatorias antes de crear o renderizar cualquier composición nueva en 
 
 ## 2. Centrado y composición (9:16 — 1080×1920)
 - Todas las escenas deben centrar su contenido verticalmente (`display: "flex"`, `flexDirection: "column"`, `justifyContent: "center"`) con padding equilibrado (`110px 80px`).
-- **Redistribución vertical en diapositivas con aire:** cuando una escena tenga pocas tarjetas (3–4) o bloques cortos y sobre espacio vertical arriba y abajo, **no agrupar todo apretado al centro**; ampliar la separación entre tarjetas (`gap: 36–48px`) o distribuirlas con `justifyContent: "space-between"` dentro de márgenes seguros (`padding: "150px 80px"`) para aprovechar ~`70–80 %` del alto `1920px`.
+- **Redistribución vertical en diapositivas con aire:** mantener siempre `justifyContent: "center"` en el contenedor principal (`padding: "130px 80px"`). **Nunca usar `justifyContent: "space-between"` en la escena completa** porque separa demasiado el encabezado del contenido. En su lugar, mantener `40–56px` entre el encabezado y las tarjetas, y dar aire ampliando solo el `gap` entre tarjetas (`28–36px`) y su `padding` interno (`24–28px`).
 
 ## 3. Transiciones, lectura y duración
 - Usar `REEL_TRANSITION_FRAMES = 36` (`1,2 s` a 30 fps) con `springTiming({ config: { damping: 200 }, durationInFrames: 36 })`.

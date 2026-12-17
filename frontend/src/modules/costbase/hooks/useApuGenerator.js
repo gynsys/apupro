@@ -261,6 +261,7 @@ export function useApuGenerator({ setSettings }) {
       }
       setItem({
         ...response.partida,
+        guest_quota: response.guest_quota || null,
         description: (response.partida?.description || response.partida?.descripcion || '').trim().toUpperCase(),
         materials: response.materials || [],
         equipments: response.equipments || [],
@@ -326,16 +327,19 @@ export function useApuGenerator({ setSettings }) {
       console.error('Error en generación APU con IA:', error);
       const status = error.response?.status;
       const detail = error.response?.data?.detail;
+      const detailText = typeof detail === 'object' && detail !== null
+        ? (detail.message || JSON.stringify(detail))
+        : detail;
 
       if (status === 403) {
-        const errorMsg = detail || 'No tienes una suscripción activa o permiso para utilizar el Generador de APU asistido por IA.';
+        const errorMsg = detailText || 'No tienes una suscripción activa o permiso para utilizar el Generador de APU asistido por IA.';
         toast.error(errorMsg, { duration: 7000, icon: '🔒' });
         setSubscriptionErrorMsg(errorMsg);
         setShowSubscriptionModal(true);
       } else if (status === 401) {
         toast.error('Tu sesión ha expirado o no estás autenticado. Por favor inicia sesión nuevamente.', { duration: 5000 });
       } else {
-        toast.error(detail || 'Error al generar APU con IA. Inténtalo nuevamente.');
+        toast.error(detailText || 'Error al generar APU con IA. Inténtalo nuevamente.');
       }
     } finally {
       setLoading(false);

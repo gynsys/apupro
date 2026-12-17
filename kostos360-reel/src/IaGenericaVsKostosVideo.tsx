@@ -31,10 +31,10 @@ const AMBER = "#fbbf24";
 const GREEN = "#34d399";
 const RED = "#f87171";
 
-const D_LOGO = 110;
+const D_LOGO = 130;
 const D_HOOK = 325;
-const D_GENERIC = 310;
-const D_KOSTOS = 360;
+const D_GENERIC = 375;
+const D_KOSTOS = 445;
 const D_DIFF = 290;
 const D_OUTRO = 245;
 
@@ -53,11 +53,12 @@ const HookScene: React.FC = () => {
     <DarkScene>
       <AbsoluteFill
         style={{
-          padding: "170px 80px",
+          padding: "130px 80px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          justifyContent: "space-between",
+          justifyContent: "center",
+          gap: 44,
           fontFamily: BODY_FONT,
           textAlign: "center",
         }}
@@ -156,7 +157,7 @@ const HookScene: React.FC = () => {
 
 const GENERIC_PROBLEMS: readonly [string, string][] = [
   ["Inventa rendimientos y precios de memoria", "No consulta ninguna base de datos real ni actualizada."],
-  ["Ignora tu FCAS, prestaciones y tabulador", "No calcula jornal + bono + FCAS ni administración/utilidad."],
+  ["Omite insumos o equipos clave de obra", "Sin respaldo de precios históricos ni normativa COVENIN."],
   ["Entrega solo texto plano sin estructura", "Te obliga a transcribir y recalcular todo a mano en una hoja."],
   ["Mezcla o inventa códigos inexistentes", "Sin respaldo de partidas base COVENIN ni historial verificable."],
 ];
@@ -167,15 +168,15 @@ const GenericAiScene: React.FC = () => {
     <DarkScene accentColor="#ef4444" secondaryColor="#f59e0b">
       <AbsoluteFill
         style={{
-          padding: "150px 80px",
+          padding: "130px 80px",
           fontFamily: BODY_FONT,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
+          justifyContent: "center",
         }}
       >
-        <div>
-          <div style={{ ...reveal(frame, 0, 18), display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
+        <div style={{ marginBottom: 44 }}>
+          <div style={{ ...reveal(frame, 0, 18), display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
             <Bot size={34} color={RED} />
             <span style={{ color: RED, fontSize: 20, fontWeight: 900, letterSpacing: 1.6 }}>
               LO QUE PASA EN UN CHAT GENÉRICO
@@ -198,7 +199,7 @@ const GenericAiScene: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 40, flex: 1, justifyContent: "center" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
           {GENERIC_PROBLEMS.map(([title, detail], i) => (
             <div
               key={title}
@@ -246,13 +247,13 @@ const KOSTOS_PILLARS: readonly [React.ReactNode, string, string][] = [
   ],
   [
     <ShieldCheck size={26} color={GREEN} />,
-    "Equipos y cuadrillas según normativa",
-    "Adapta herramientas de seguridad y ajusta mano de obra a números enteros.",
+    "Materiales, equipos y cuadrillas COVENIN",
+    "Adapta cada recurso técnico según la normativa vigente.",
   ],
   [
     <Calculator size={26} color={AMBER} />,
-    "Aplica tu FCAS, Admin y Utilidad",
-    "Usa tu configuración real (ej. FCAS 777 %, Admin 15 %, Utilidad 10 %).",
+    "Recalcula rendimientos por actividad",
+    "Ajusta el rendimiento diario de acuerdo al trabajo y condiciones.",
   ],
   [
     <AlertCircle size={26} color="#93c5fd" />,
@@ -267,15 +268,15 @@ const KostosAiScene: React.FC = () => {
     <DarkScene>
       <AbsoluteFill
         style={{
-          padding: "150px 80px",
+          padding: "130px 80px",
           fontFamily: BODY_FONT,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
+          justifyContent: "center",
         }}
       >
-        <div>
-          <div style={{ ...reveal(frame, 0, 18), display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
+        <div style={{ marginBottom: 44 }}>
+          <div style={{ ...reveal(frame, 0, 18), display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
             <Cpu size={34} color={GREEN} />
             <span style={{ color: GREEN, fontSize: 20, fontWeight: 900, letterSpacing: 1.6 }}>
               GENERADOR DE APU EN KOSTOS360
@@ -298,7 +299,7 @@ const KostosAiScene: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 40, flex: 1, justifyContent: "center" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
           {KOSTOS_PILLARS.map(([icon, title, detail], i) => (
             <div
               key={title}
@@ -352,14 +353,14 @@ const SummaryTableScene: React.FC = () => {
     <DarkScene>
       <AbsoluteFill
         style={{
-          padding: "160px 80px",
+          padding: "130px 80px",
           fontFamily: BODY_FONT,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
+          justifyContent: "center",
         }}
       >
-        <div>
+        <div style={{ marginBottom: 44 }}>
           <div
             style={{
               ...reveal(frame, 0, 18),
@@ -503,17 +504,17 @@ export const IaGenericaVsKostosVideo: React.FC = () => (
       musicVolume={0.22}
       narrations={[
         { name: "Narración 01 Logo", src: "audio/narration-iavs/01_logo.mp3", from: 15, durationInFrames: 65 },
-        { name: "Narración 02 Gancho", src: "audio/narration-iavs/02_hook.mp3", from: 92, durationInFrames: 272 },
-        { name: "Narración 03 Genérica", src: "audio/narration-iavs/03_generic.mp3", from: 382, durationInFrames: 254 },
-        { name: "Narración 04 Kostos360", src: "audio/narration-iavs/04_kostos.mp3", from: 656, durationInFrames: 300 },
-        { name: "Narración 05 Resumen", src: "audio/narration-iavs/05_diff.mp3", from: 980, durationInFrames: 226 },
-        { name: "Narración 06 Cierre", src: "audio/narration-iavs/06_outro.mp3", from: 1230, durationInFrames: 220 },
+        { name: "Narración 02 Gancho", src: "audio/narration-iavs/02_hook.mp3", from: 112, durationInFrames: 272 },
+        { name: "Narración 03 Genérica", src: "audio/narration-iavs/03_generic.mp3", from: 402, durationInFrames: 315 },
+        { name: "Narración 04 Kostos360", src: "audio/narration-iavs/04_kostos.mp3", from: 741, durationInFrames: 388 },
+        { name: "Narración 05 Resumen", src: "audio/narration-iavs/05_diff.mp3", from: 1150, durationInFrames: 226 },
+        { name: "Narración 06 Cierre", src: "audio/narration-iavs/06_outro.mp3", from: 1400, durationInFrames: 220 },
       ]}
       chimes={[
-        { name: "Chime VS", src: "sfx-chime.wav", from: 110, durationInFrames: 18, volume: 0.3 },
-        { name: "Chime Genérica", src: "sfx-chime.wav", from: 490, durationInFrames: 18, volume: 0.32 },
-        { name: "Chime Kostos360", src: "sfx-chime.wav", from: 790, durationInFrames: 18, volume: 0.34 },
-        { name: "Chime CTA", src: "sfx-chime.wav", from: 1239, durationInFrames: 18, volume: 0.38 },
+        { name: "Chime VS", src: "sfx-chime.wav", from: 130, durationInFrames: 18, volume: 0.3 },
+        { name: "Chime Genérica", src: "sfx-chime.wav", from: 510, durationInFrames: 18, volume: 0.32 },
+        { name: "Chime Kostos360", src: "sfx-chime.wav", from: 875, durationInFrames: 18, volume: 0.34 },
+        { name: "Chime CTA", src: "sfx-chime.wav", from: 1409, durationInFrames: 18, volume: 0.38 },
       ]}
     />
   </AbsoluteFill>

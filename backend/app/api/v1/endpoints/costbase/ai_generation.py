@@ -1,9 +1,10 @@
 import re
 import subprocess
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -11,8 +12,14 @@ from app.core.logging import logger
 from app.db.base import get_db
 from app.db.arko_base import ArkoSessionLocal
 from app.db.models.arko import ArkoAdmin
-from app.api.v1.endpoints.arko import get_current_arko_admin
-from app.middleware.plan_limits import check_ai_access
+from app.db.models.costbase import AiApuGenerationLog
+from app.api.v1.endpoints.arko import get_current_arko_admin, get_optional_arko_admin
+from app.middleware.plan_limits import (
+    check_ai_access,
+    check_guest_ai_access,
+    get_guest_ai_quota_status,
+    increment_guest_ai_count,
+)
 from app.services.redis_cache_service import redis_cache
 from app.schemas.costbase import (
     AiApuGenerateRequest,
@@ -240,20 +247,86 @@ def _summarize_long_apu_description(description: str, max_chars: int = 480) -> s
     return _deterministic_compress_description(clean_text, max_chars=max_chars)
 
 
-def _increment_user_ai_apu_count(current_user: Any, result: Any) -> None:
-    """Incrementa el contador de APUs generados con IA cuando la generación fue exitosa."""
-    if not current_user or not isinstance(result, dict):
+_LOG_TABLE_READY = False
+
+
+def _extract_client_ip(request: Optional[Request]) -> str:
+    if request is None:
+        return "unknown"
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    if request.client and request.client.host:
+        return str(request.client.host).strip()[:64]
+    return "unknown"
+
+
+def _ensure_ai_log_table(db: Session) -> None:
+    global _LOG_TABLE_READY
+    if _LOG_TABLE_READY or db is None:
+        return
+    try:
+        AiApuGenerationLog.__table__.create(bind=db.get_bind(), checkfirst=True)
+        _LOG_TABLE_READY = True
+    except Exception as exc:
+        logger.warning("No se pudo asegurar tabla ai_apu_generation_logs: %s", exc)
+
+
+def _increment_user_ai_apu_count(
+    current_user: Any,
+    result: Any,
+    db: Optional[Session] = None,
+    client_ip: Optional[str] = None,
+    guest_id: Optional[str] = None,
+    prompt_text: str = "",
+    t_start: Optional[float] = None,
+) -> None:
+    """Incrementa el contador de APUs (usuario o invitado) y registra la estadística."""
+    if not isinstance(result, dict):
         return
     if result.get("status") not in ("success", "completed") or not result.get("partida"):
         return
-    try:
-        with ArkoSessionLocal() as adb:
-            db_user = adb.query(current_user.__class__).filter_by(id=current_user.id).first()
-            if db_user:
-                db_user.ai_apus_generated = (getattr(db_user, "ai_apus_generated", 0) or 0) + 1
-                adb.commit()
-    except Exception as exc:
-        logger.warning("No se pudo incrementar ai_apus_generated para %s: %s", getattr(current_user, "id", None), exc)
+
+    if current_user is not None:
+        try:
+            with ArkoSessionLocal() as adb:
+                db_user = adb.query(current_user.__class__).filter_by(id=current_user.id).first()
+                if db_user:
+                    db_user.ai_apus_generated = (getattr(db_user, "ai_apus_generated", 0) or 0) + 1
+                    adb.commit()
+        except Exception as exc:
+            logger.warning("No se pudo incrementar ai_apus_generated para %s: %s", getattr(current_user, "id", None), exc)
+    else:
+        quota = increment_guest_ai_count(client_ip or "unknown", guest_id)
+        result["guest_quota"] = quota
+
+    if db is not None:
+        try:
+            _ensure_ai_log_table(db)
+            partida = result.get("partida") or {}
+            cod_par = str(partida.get("cod_par") or partida.get("codigo") or "")[:80] or None
+            engine_name = str(result.get("generation_engine") or result.get("source") or "rag")[:60]
+            latency = round((time.time() - t_start) * 1000.0, 1) if t_start else None
+            log_row = AiApuGenerationLog(
+                user_id=getattr(current_user, "id", None) if current_user else None,
+                user_email=getattr(current_user, "email", None) if current_user else None,
+                is_guest=(current_user is None),
+                guest_id=(guest_id[:80] if guest_id else None),
+                ip_address=(client_ip[:64] if client_ip else None),
+                engine=engine_name,
+                prompt_preview=(prompt_text or "")[:200],
+                cod_par=cod_par,
+                status=str(result.get("status") or "completed"),
+                latency_ms=latency,
+            )
+            db.add(log_row)
+            db.commit()
+        except Exception as exc:
+            logger.warning("No se pudo registrar log de generación APU: %s", exc)
+            try:
+                db.rollback()
+            except Exception as rb_exc:
+                logger.warning("Error en rollback tras fallo de log APU: %s", rb_exc)
 
 
 def _safe_float_attr(obj: Any, attr: str, default: float = 0.0, disallow_zero: bool = False) -> float:
@@ -354,11 +427,16 @@ def _resolve_contextual_prompt(raw_desc: str, history: Optional[List[Any]]) -> s
 @router.post("/generate-ai-apu")
 def generate_ai_apu_route(
     payload: AiApuGenerateRequest,
+    request: Request,
     db: Session = Depends(get_db),
-    current_user: Any = Depends(get_current_arko_admin)
+    current_user: Any = Depends(get_optional_arko_admin)
 ) -> Any:
-    # Verificar acceso a IA
-    check_ai_access(current_user)
+    client_ip = _extract_client_ip(request)
+    guest_id = request.headers.get("X-Guest-Id")
+    if current_user is not None:
+        check_ai_access(current_user)
+    elif not payload.only_preprocess:
+        check_guest_ai_access(client_ip, guest_id)
     t_route_start = time.time()
 
     is_superadmin: bool = bool(
@@ -734,7 +812,9 @@ def generate_ai_apu_route(
             inverse_result["generation_engine"] = "inverse"
             if jev_analysis:
                 inverse_result["jev_analysis"] = jev_analysis
-            _increment_user_ai_apu_count(current_user, inverse_result)
+            _increment_user_ai_apu_count(
+                current_user, inverse_result, db=db, client_ip=client_ip, guest_id=guest_id, prompt_text=payload.description, t_start=t_route_start
+            )
             return _strip_debug_payload(inverse_result, is_superadmin)
         except Exception as exc:
             logger.error("Error al sintetizar APU en Modo Matemático: %s", exc, exc_info=True)
@@ -767,7 +847,9 @@ def generate_ai_apu_route(
             )
             if jev_analysis:
                 v2_result["jev_analysis"] = jev_analysis
-            _increment_user_ai_apu_count(current_user, v2_result)
+            _increment_user_ai_apu_count(
+                current_user, v2_result, db=db, client_ip=client_ip, guest_id=guest_id, prompt_text=payload.description, t_start=t_route_start
+            )
             return _strip_debug_payload(v2_result, is_superadmin)
         except Exception as exc:
             logger.error("Error al generar APU con Motor v2.0: %s", exc, exc_info=True)
@@ -794,7 +876,9 @@ def generate_ai_apu_route(
             )
             if jev_analysis:
                 v4_result["jev_analysis"] = jev_analysis
-            _increment_user_ai_apu_count(current_user, v4_result)
+            _increment_user_ai_apu_count(
+                current_user, v4_result, db=db, client_ip=client_ip, guest_id=guest_id, prompt_text=payload.description, t_start=t_route_start
+            )
             return v4_result
         except Exception as exc:
             logger.error("Error al generar APU con Motor v4.0: %s", exc, exc_info=True)
@@ -856,7 +940,9 @@ def generate_ai_apu_route(
             )
             if jev_analysis:
                 v3_result["jev_analysis"] = jev_analysis
-            _increment_user_ai_apu_count(current_user, v3_result)
+            _increment_user_ai_apu_count(
+                current_user, v3_result, db=db, client_ip=client_ip, guest_id=guest_id, prompt_text=payload.description, t_start=t_route_start
+            )
             # En Motor v3.0 conservamos la auditoría completa (selección base, deltas y telemetría)
             # para alimentar el visor técnico y el exportador de Debug JSON
             return v3_result
@@ -1145,7 +1231,9 @@ def generate_ai_apu_route(
             "usuario_rol": "superadmin" if is_superadmin else "regular",
             "usuario_id": getattr(current_user, "id", None)
         }
-        _increment_user_ai_apu_count(current_user, result)
+        _increment_user_ai_apu_count(
+            current_user, result, db=db, client_ip=client_ip, guest_id=guest_id, prompt_text=payload.description, t_start=t_route_start
+        )
         result["generation_engine"] = "rag"
         if jev_analysis and isinstance(result, dict):
             result["jev_analysis"] = jev_analysis
@@ -1188,7 +1276,9 @@ def generate_ai_apu_route(
                 adv for adv in result["advertencias"]
                 if adv and isinstance(adv, str) and "[alcance]" not in adv.lower() and "alcance:" not in adv.lower()
             ]
-        _increment_user_ai_apu_count(current_user, result)
+        _increment_user_ai_apu_count(
+            current_user, result, db=db, client_ip=client_ip, guest_id=guest_id, prompt_text=payload.description, t_start=t_route_start
+        )
 
     if jev_analysis and isinstance(result, dict):
         result["jev_analysis"] = jev_analysis
@@ -1363,4 +1453,88 @@ def update_rag_brain(
     return {
         "status": "success", 
         "message": "Actualización del Cerebro RAG iniciada en segundo plano. Esto tomará de 5 a 15 minutos."
+    }
+
+
+@router.get("/guest-ai-quota")
+def get_guest_ai_quota_route(request: Request) -> Dict[str, int]:
+    """Devuelve el estado de la cuota gratuita de 2 APUs con IA para visitantes no registrados."""
+    client_ip = _extract_client_ip(request)
+    guest_id = request.headers.get("X-Guest-Id")
+    return get_guest_ai_quota_status(client_ip, guest_id)
+
+
+@router.get("/ai-apu-stats")
+def get_ai_apu_stats_route(
+    db: Session = Depends(get_db),
+    current_user: Any = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Estadísticas globales de generación de APUs con IA (solo Superadmin)."""
+    if not _is_strict_superadmin(current_user):
+        raise HTTPException(status_code=403, detail="Acceso denegado: Solo superadmin puede consultar estadísticas.")
+
+    _ensure_ai_log_table(db)
+    now_utc = datetime.now(timezone.utc)
+    today_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    d7_start = now_utc - timedelta(days=7)
+    d30_start = now_utc - timedelta(days=30)
+
+    total = int(db.query(func.count(AiApuGenerationLog.id)).scalar() or 0)
+    today_cnt = int(
+        db.query(func.count(AiApuGenerationLog.id))
+        .filter(AiApuGenerationLog.created_at >= today_start)
+        .scalar() or 0
+    )
+    d7_cnt = int(
+        db.query(func.count(AiApuGenerationLog.id))
+        .filter(AiApuGenerationLog.created_at >= d7_start)
+        .scalar() or 0
+    )
+    d30_cnt = int(
+        db.query(func.count(AiApuGenerationLog.id))
+        .filter(AiApuGenerationLog.created_at >= d30_start)
+        .scalar() or 0
+    )
+    guests_cnt = int(
+        db.query(func.count(AiApuGenerationLog.id))
+        .filter(AiApuGenerationLog.is_guest.is_(True))
+        .scalar() or 0
+    )
+    registered_cnt = total - guests_cnt
+
+    engine_rows = (
+        db.query(AiApuGenerationLog.engine, func.count(AiApuGenerationLog.id))
+        .group_by(AiApuGenerationLog.engine)
+        .all()
+    )
+    by_engine = {str(eng or "rag"): int(cnt) for eng, cnt in engine_rows}
+
+    recent_rows = (
+        db.query(AiApuGenerationLog)
+        .order_by(AiApuGenerationLog.created_at.desc())
+        .limit(40)
+        .all()
+    )
+    recent = [
+        {
+            "id": row.id,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "actor": "Invitado" if row.is_guest else (row.user_email or f"Usuario #{row.user_id}"),
+            "is_guest": bool(row.is_guest),
+            "engine": row.engine,
+            "cod_par": row.cod_par,
+            "prompt_preview": row.prompt_preview,
+            "latency_ms": row.latency_ms,
+        }
+        for row in recent_rows
+    ]
+
+    return {
+        "total": total,
+        "today": today_cnt,
+        "last_7_days": d7_cnt,
+        "last_30_days": d30_cnt,
+        "by_actor": {"guests": guests_cnt, "registered": registered_cnt},
+        "by_engine": by_engine,
+        "recent": recent,
     }
