@@ -365,6 +365,7 @@ export default function APUViewer() {
           <ApuEditorUI
             item={item}
             settings={settings}
+            mobileFooterBottomClass="bottom-7"
             onHeaderChange={handleHeaderChange}
             onComponentChange={handleComponentChange}
             onRemoveRow={handleRemoveRow}

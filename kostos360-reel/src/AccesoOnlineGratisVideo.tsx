@@ -39,8 +39,8 @@ const RED = "#f87171";
 const D_LOGO = 130;
 const D_HOOK = 395;
 const D_ESTRUCTURA = 390;
-const D_APPVIEW = 350;
-const D_GRATIS = 310;
+const D_APPVIEW = 380;
+const D_GRATIS = 320;
 const D_OUTRO = 175;
 
 export const ACCESO_ONLINE_GRATIS_TOTAL_FRAMES = calcReelTotalFrames([
@@ -360,148 +360,315 @@ const EstructuraScene: React.FC = () => {
   );
 };
 
+const TYPED_QUERY = "concreto 210";
+
 const AppViewScene: React.FC = () => {
   const frame = useSceneFrame();
-  const chips = ["Edificaciones", "Vialidad", "Eléctricas", "Saneamiento"];
-  const activeChipIdx = Math.min(3, Math.floor(interpolate(frame, [45, 130], [0, 3.9], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  })));
+  const typedChars = Math.floor(
+    interpolate(frame, [28, 72], [0, TYPED_QUERY.length], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    })
+  );
+  const queryText = TYPED_QUERY.slice(0, typedChars);
+  const showCursor = frame >= 26 && frame < 95 && Math.floor(frame / 10) % 2 === 0;
+  const tapPulse = frame >= 165 && frame <= 188
+    ? interpolate(frame, [165, 176, 188], [1, 0.94, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 1;
 
   const items = [
-    { code: "E411.110.110", name: "Friso acabado liso en paredes", unit: "m²", delay: 62 },
-    { code: "E351.110.210", name: "Acero de refuerzo fy 4200 kg/cm²", unit: "kgf", delay: 92 },
-    { code: "E611.110.010", name: "Pintura caucho interior dos manos", unit: "m²", delay: 122 },
+    {
+      code: "E311.110.110",
+      name: "Concreto f'c 210 kg/cm² en losas",
+      unit: "m³",
+      delay: 82,
+      highlight: frame >= 165,
+    },
+    {
+      code: "E321.210.110",
+      name: "Concreto f'c 210 kg/cm² en columnas",
+      unit: "m³",
+      delay: 108,
+      highlight: false,
+    },
+    {
+      code: "E312.110.110",
+      name: "Concreto f'c 210 kg/cm² en vigas",
+      unit: "m³",
+      delay: 134,
+      highlight: false,
+    },
   ];
 
   return (
     <DarkScene accentColor="#f59e0b" secondaryColor="#3b82f6">
       <AbsoluteFill
         style={{
-          padding: "130px 80px",
+          padding: "110px 80px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          gap: 44,
+          gap: 38,
           fontFamily: BODY_FONT,
           textAlign: "center",
         }}
       >
         <SceneHeader
-          badge="EXPERIENCIA TIPO APP"
+          badge="INTERFAZ RESPONSIVE TIPO APP"
           badgeColor={AMBER}
           badgeBg="rgba(251,191,36,0.12)"
           badgeBorder="rgba(251,191,36,0.45)"
-          titleLine1="VISTAS CLARAS"
-          titleLine2="EN TU PANTALLA."
+          titleLine1="BUSCA DESDE"
+          titleLine2="TU TELÉFONO."
           titleColor2={BLUE}
         />
 
+        {/* Marco de teléfono responsive con UI real de Kostos360 (#f0f4fd) */}
         <div
           style={{
-            ...reveal(frame, 24, 20, 24),
-            width: "100%",
-            background: "rgba(15,23,42,0.92)",
-            border: "2px solid rgba(59,130,246,0.35)",
-            borderRadius: 30,
-            padding: "28px 26px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 24,
-            boxShadow: "0 24px 60px rgba(0,0,0,0.45)",
+            ...reveal(frame, 20, 20, 24),
+            width: 680,
+            background: "#0f172a",
+            borderRadius: 46,
+            padding: 14,
+            border: "2px solid rgba(148,163,184,0.32)",
+            boxShadow: "0 30px 75px rgba(0,0,0,0.55)",
           }}
         >
-          {/* Barra de búsqueda simulada tipo app */}
           <div
             style={{
-              background: "rgba(30,41,59,0.9)",
-              border: "1px solid rgba(148,163,184,0.28)",
-              borderRadius: 16,
-              padding: "16px 20px",
+              background: "#f0f4fd",
+              borderRadius: 34,
+              overflow: "hidden",
               display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
+              flexDirection: "column",
+              textAlign: "left",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <Search size={22} color={BLUE} />
-              <span style={{ color: "#e2e8f0", fontSize: 22, fontWeight: 600 }}>
-                Buscar partida, código o insumo...
+            {/* Barra superior móvil real */}
+            <div
+              style={{
+                background: "#ffffff",
+                borderBottom: "1px solid #e2e8f0",
+                padding: "18px 24px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div
+                  style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: 999,
+                    background: "#F59E0B",
+                  }}
+                />
+                <span style={{ color: "#1e293b", fontSize: 22, fontWeight: 900 }}>
+                  Kostos<span style={{ color: "#F59E0B" }}>360</span>
+                </span>
+              </div>
+              <span
+                style={{
+                  background: "#eff6ff",
+                  color: "#1d4ed8",
+                  border: "1px solid #bfdbfe",
+                  borderRadius: 999,
+                  padding: "6px 14px",
+                  fontSize: 15,
+                  fontWeight: 800,
+                }}
+              >
+                Base Maestra · 16.859
               </span>
             </div>
-            <Filter size={22} color={AMBER} />
-          </div>
 
-          {/* Chips de capítulos */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-            {chips.map((chip, idx) => {
-              const active = idx === activeChipIdx;
-              return (
+            {/* CostbaseSearchBar móvil real */}
+            <div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "flex", gap: 10 }}>
                 <div
-                  key={chip}
                   style={{
-                    padding: "10px 18px",
-                    borderRadius: 999,
-                    fontSize: 18,
-                    fontWeight: 800,
-                    background: active ? BLUE : "rgba(30,41,59,0.8)",
-                    color: active ? "#ffffff" : "#94a3b8",
-                    border: active ? `1px solid ${BLUE}` : "1px solid rgba(148,163,184,0.2)",
+                    width: 175,
+                    background: "rgba(255,255,255,0.92)",
+                    border: "1.5px solid #cbd5e1",
+                    borderRadius: 14,
+                    padding: "12px 14px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    color: "#94a3b8",
+                    fontSize: 16,
+                    fontWeight: 600,
                   }}
                 >
-                  {chip}
+                  <Search size={17} color="#94a3b8" />
+                  <span>Cód. COVENIN</span>
                 </div>
-              );
-            })}
-          </div>
+                <div
+                  style={{
+                    flex: 1,
+                    background: "#ffffff",
+                    border: "1.5px solid #60a5fa",
+                    borderRadius: 14,
+                    padding: "12px 14px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    boxShadow: "0 0 0 3px rgba(59,130,246,0.14)",
+                  }}
+                >
+                  <Search size={17} color="#3b82f6" />
+                  <span style={{ color: "#1e293b", fontSize: 17, fontWeight: 700 }}>
+                    {queryText || "Ej: excavación..."}
+                    {showCursor && <span style={{ color: "#2563eb" }}>|</span>}
+                  </span>
+                </div>
+              </div>
 
-          {/* Resultados tipo cards */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 18, textAlign: "left" }}>
-            {items.map((item) => (
+              {/* Toggles Buscar por: Descripción / Materiales */}
               <div
-                key={item.code}
                 style={{
-                  ...reveal(frame, item.delay, 18, 16),
-                  background: "rgba(30,41,59,0.75)",
-                  border: "1px solid rgba(148,163,184,0.18)",
-                  borderRadius: 18,
-                  padding: "18px 20px",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: 14,
+                  padding: "2px 4px",
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span style={{ color: AMBER, fontSize: 17, fontWeight: 800 }}>
-                    {item.code}
-                  </span>
-                  <span style={{ color: "#ffffff", fontSize: 22, fontWeight: 700 }}>
-                    {item.name}
+                <span style={{ color: "#475569", fontSize: 16, fontWeight: 600 }}>
+                  Buscar por:
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div
+                      style={{
+                        width: 34,
+                        height: 20,
+                        borderRadius: 999,
+                        background: "#3b82f6",
+                        padding: 2,
+                        display: "flex",
+                        justifyContent: "flex-end",
+                      }}
+                    >
+                      <div style={{ width: 16, height: 16, borderRadius: 999, background: "#fff" }} />
+                    </div>
+                    <span style={{ color: "#334155", fontSize: 16, fontWeight: 700 }}>
+                      Descripción
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div
+                      style={{
+                        width: 34,
+                        height: 20,
+                        borderRadius: 999,
+                        background: "#cbd5e1",
+                        padding: 2,
+                        display: "flex",
+                        justifyContent: "flex-start",
+                      }}
+                    >
+                      <div style={{ width: 16, height: 16, borderRadius: 999, background: "#fff" }} />
+                    </div>
+                    <span style={{ color: "#475569", fontSize: 16, fontWeight: 600 }}>
+                      Materiales
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Acordeón Categorías COVENIN */}
+              <div
+                style={{
+                  background: "rgba(255,255,255,0.8)",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 14,
+                  padding: "11px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Layers size={18} color="#b45309" />
+                  <span style={{ color: "#1e293b", fontSize: 16, fontWeight: 800 }}>
+                    E · Edificaciones
                   </span>
                 </div>
-                <span
-                  style={{
-                    background: "rgba(52,211,153,0.16)",
-                    color: GREEN,
-                    borderRadius: 10,
-                    padding: "6px 12px",
-                    fontSize: 18,
-                    fontWeight: 800,
-                    flexShrink: 0,
-                  }}
-                >
-                  {item.unit}
-                </span>
+                <Filter size={17} color="#64748b" />
               </div>
-            ))}
+
+              {/* Resultados responsive */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 4 }}>
+                {items.map((item, idx) => (
+                  <div
+                    key={item.code}
+                    style={{
+                      ...reveal(frame, item.delay, 16, 16),
+                      background: item.highlight ? "#fffbeb" : "#ffffff",
+                      border: item.highlight
+                        ? "1.5px solid #f59e0b"
+                        : "1px solid #e2e8f0",
+                      borderRadius: 16,
+                      padding: "14px 16px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      boxShadow: "0 2px 8px rgba(15,23,42,0.05)",
+                    }}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ color: "#2563eb", fontSize: 15, fontWeight: 800 }}>
+                          {item.code}
+                        </span>
+                        <span
+                          style={{
+                            background: "#f1f5f9",
+                            color: "#475569",
+                            borderRadius: 6,
+                            padding: "2px 8px",
+                            fontSize: 13,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {item.unit}
+                        </span>
+                      </div>
+                      <span style={{ color: "#1e293b", fontSize: 18, fontWeight: 700 }}>
+                        {item.name}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        transform: idx === 0 ? `scale(${tapPulse})` : undefined,
+                        background: "#F59E0B",
+                        color: "#ffffff",
+                        borderRadius: 12,
+                        padding: "9px 14px",
+                        fontSize: 15,
+                        fontWeight: 800,
+                        flexShrink: 0,
+                      }}
+                    >
+                      Ver APU
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
         <div
           style={{
-            ...reveal(frame, 138, 18),
+            ...reveal(frame, 152, 18),
             display: "flex",
             alignItems: "center",
             gap: 12,
@@ -510,7 +677,7 @@ const AppViewScene: React.FC = () => {
             fontWeight: 600,
           }}
         >
-          <Smartphone size={24} color={BLUE} /> Rápido en obra, oficina o donde estés
+          <Smartphone size={24} color={BLUE} /> Búsqueda y consulta responsive en tiempo real
         </div>
       </AbsoluteFill>
     </DarkScene>
@@ -663,18 +830,19 @@ export const AccesoOnlineGratisVideo: React.FC = () => (
     <ReelAudio
       musicVolume={0.22}
       narrations={[
+        { name: "Narración 00 Intro", src: "audio/narration-online/00_intro.mp3", from: 24, durationInFrames: 68 },
         { name: "Narración 01 Hook", src: "audio/narration-online/01_hook.mp3", from: 112, durationInFrames: 338 },
         { name: "Narración 02 Estructura", src: "audio/narration-online/02_estructura.mp3", from: 471, durationInFrames: 333 },
-        { name: "Narración 03 AppView", src: "audio/narration-online/03_appview.mp3", from: 825, durationInFrames: 292 },
-        { name: "Narración 04 Gratis", src: "audio/narration-online/04_gratis.mp3", from: 1139, durationInFrames: 253 },
-        { name: "Narración 05 Outro", src: "audio/narration-online/05_outro.mp3", from: 1413, durationInFrames: 140 },
+        { name: "Narración 03 AppView", src: "audio/narration-online/03_appview.mp3", from: 825, durationInFrames: 322 },
+        { name: "Narración 04 Gratis", src: "audio/narration-online/04_gratis.mp3", from: 1169, durationInFrames: 261 },
+        { name: "Narración 05 Outro", src: "audio/narration-online/05_outro.mp3", from: 1453, durationInFrames: 140 },
       ]}
       chimes={[
         { name: "Chime Online 24/7", src: "sfx-chime.wav", from: 185, durationInFrames: 18, volume: 0.3 },
         { name: "Chime Estructura", src: "sfx-chime.wav", from: 540, durationInFrames: 18, volume: 0.3 },
-        { name: "Chime AppView", src: "sfx-chime.wav", from: 890, durationInFrames: 18, volume: 0.3 },
-        { name: "Chime Gratis", src: "sfx-chime.wav", from: 1235, durationInFrames: 18, volume: 0.32 },
-        { name: "Chime CTA", src: "sfx-chime.wav", from: 1415, durationInFrames: 18, volume: 0.35 },
+        { name: "Chime AppView", src: "sfx-chime.wav", from: 985, durationInFrames: 18, volume: 0.32 },
+        { name: "Chime Gratis", src: "sfx-chime.wav", from: 1265, durationInFrames: 18, volume: 0.32 },
+        { name: "Chime CTA", src: "sfx-chime.wav", from: 1455, durationInFrames: 18, volume: 0.35 },
       ]}
     />
   </AbsoluteFill>

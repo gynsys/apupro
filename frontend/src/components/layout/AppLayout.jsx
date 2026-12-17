@@ -41,6 +41,8 @@ export default function AppLayout() {
       location.pathname === '/costbase' ||
       location.pathname === '/cost360') &&
     !location.pathname.includes('ai-generator');
+  const isApuViewer = location.pathname.includes('/apu/');
+  const useMobileBottomAccordion = isCostbaseViewer || isApuViewer;
   const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -471,7 +473,7 @@ export default function AppLayout() {
         )}
 
         {/* ── MAIN CONTENT ──────────────────────────────────── */}
-        <main className={`flex-1 overflow-y-auto print:h-auto print:block print:overflow-visible min-w-0 relative ${isCostbaseViewer ? 'pb-7 md:pb-16 lg:pb-0' : 'pb-16 lg:pb-0'}`}>
+        <main className={`flex-1 overflow-y-auto print:h-auto print:block print:overflow-visible min-w-0 relative ${useMobileBottomAccordion ? 'pb-7 md:pb-16 lg:pb-0' : 'pb-16 lg:pb-0'}`}>
           <Outlet />
         </main>
 
@@ -482,7 +484,7 @@ export default function AppLayout() {
         aria-label="Navegación móvil inferior"
         className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-safe transition-transform duration-200"
       >
-        {isCostbaseViewer && (
+        {useMobileBottomAccordion && (
           <button
             type="button"
             onClick={() => setMobileBottomNavOpen((prev) => !prev)}
@@ -493,7 +495,7 @@ export default function AppLayout() {
             <span>{mobileBottomNavOpen ? 'Ocultar menú' : 'Menú'}</span>
           </button>
         )}
-        <div className={`grid grid-cols-5 h-14 items-center px-1 ${isCostbaseViewer && !mobileBottomNavOpen ? 'hidden md:grid' : ''}`}>
+        <div className={`grid grid-cols-5 h-14 items-center px-1 ${useMobileBottomAccordion && !mobileBottomNavOpen ? 'hidden md:grid' : ''}`}>
           {/* 1. Presupuestos */}
           <Link
             to="/budgets"

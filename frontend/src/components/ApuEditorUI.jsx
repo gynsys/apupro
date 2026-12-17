@@ -23,7 +23,8 @@ export default function ApuEditorUI({
   onAddSearchRow,
   onSelectComponent,
   deletingId,
-  onSettingsChange
+  onSettingsChange,
+  mobileFooterBottomClass = 'bottom-14'
 }) {
   if (!item) return null;
 
@@ -227,9 +228,17 @@ export default function ApuEditorUI({
 
           <div className="flex-1 min-w-[200px]">
             <span className="block text-[11px] sm:text-xs font-bold text-slate-400 uppercase mb-1">Descripción</span>
+            <textarea
+              rows={3}
+              className="md:hidden w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1.5 text-sm font-medium leading-snug resize-none focus:outline-none focus:border-blue-500 focus:bg-white"
+              value={item.description || item.descripcion || ''}
+              onChange={e => safeFn(onHeaderChange)('description', e.target.value)}
+              onBlur={e => safeFn(onHeaderBlur)('description', e.target.value)}
+              placeholder="Descripción de la partida"
+            />
             <input 
               type="text" 
-              className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1.5 text-sm font-medium focus:outline-none focus:border-blue-500 focus:bg-white"
+              className="hidden md:block w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1.5 text-sm font-medium focus:outline-none focus:border-blue-500 focus:bg-white"
               value={item.description || item.descripcion || ''}
               onChange={e => safeFn(onHeaderChange)('description', e.target.value)}
               onBlur={e => safeFn(onHeaderBlur)('description', e.target.value)}
@@ -237,15 +246,46 @@ export default function ApuEditorUI({
             />
           </div>
 
-          <div className="w-full md:w-[75px] shrink-0">
-            <span className="block text-[11px] sm:text-xs font-bold text-slate-400 uppercase mb-1 whitespace-nowrap text-center">Cant. Base</span>
+          {/* Móvil: Cant., Rto. y Und. en una sola fila */}
+          <div className="grid grid-cols-3 gap-2 md:hidden">
+            <div>
+              <span className="block text-[11px] font-bold text-slate-400 uppercase mb-1 whitespace-nowrap text-center">Cant.</span>
+              <div className="w-full bg-slate-100 border border-slate-200 rounded px-1.5 py-1.5 text-sm font-bold text-slate-700 text-center">
+                1
+              </div>
+            </div>
+            <div>
+              <span className="block text-[11px] font-bold text-amber-700/80 uppercase mb-1 whitespace-nowrap text-center">Rto.</span>
+              <DecimalInput 
+                className="w-full bg-amber-50/60 border border-amber-300 rounded px-1.5 py-1.5 text-sm font-bold text-amber-900 text-center focus:outline-none focus:border-amber-500 focus:bg-amber-100"
+                value={item.performance || item.rendimiento || 1}
+                onChange={(val) => safeFn(onHeaderChange)('performance', val)}
+                onBlur={(val) => safeFn(onHeaderBlur)('performance', val)}
+              />
+            </div>
+            <div>
+              <span className="block text-[11px] font-bold text-slate-400 uppercase mb-1 whitespace-nowrap text-center">Und.</span>
+              <input 
+                type="text" 
+                className="w-full bg-slate-50 border border-slate-300 rounded px-1 py-1.5 text-sm font-bold text-slate-700 text-center uppercase focus:outline-none focus:border-blue-500 focus:bg-white"
+                value={item.unit || item.unidad || ''}
+                onChange={e => safeFn(onHeaderChange)('unit', e.target.value)}
+                onBlur={e => safeFn(onHeaderBlur)('unit', e.target.value)}
+                placeholder="UND"
+              />
+            </div>
+          </div>
+
+          {/* PC: Cant. Base, Rendimiento y Unidad (sin cambios) */}
+          <div className="hidden md:block w-[75px] shrink-0">
+            <span className="block text-xs font-bold text-slate-400 uppercase mb-1 whitespace-nowrap text-center">Cant. Base</span>
             <div className="w-full bg-slate-100 border border-slate-200 rounded px-1.5 py-1.5 text-sm font-bold text-slate-700 text-center">
               1
             </div>
           </div>
 
-          <div className="w-full md:w-[88px] shrink-0">
-            <span className="block text-[11px] sm:text-xs font-bold text-amber-700/80 uppercase mb-1 whitespace-nowrap text-center">Rendimiento</span>
+          <div className="hidden md:block w-[88px] shrink-0">
+            <span className="block text-xs font-bold text-amber-700/80 uppercase mb-1 whitespace-nowrap text-center">Rendimiento</span>
             <DecimalInput 
               className="w-full bg-amber-50/60 border border-amber-300 rounded px-1.5 py-1.5 text-sm font-bold text-amber-900 text-center focus:outline-none focus:border-amber-500 focus:bg-amber-100"
               value={item.performance || item.rendimiento || 1}
@@ -254,8 +294,8 @@ export default function ApuEditorUI({
             />
           </div>
 
-          <div className="w-full md:w-[52px] shrink-0">
-            <span className="block text-[11px] sm:text-xs font-bold text-slate-400 uppercase mb-1 whitespace-nowrap text-center">Unidad</span>
+          <div className="hidden md:block w-[52px] shrink-0">
+            <span className="block text-xs font-bold text-slate-400 uppercase mb-1 whitespace-nowrap text-center">Unidad</span>
             <input 
               type="text" 
               className="w-full bg-slate-50 border border-slate-300 rounded px-1 py-1.5 text-sm font-bold text-slate-700 text-center uppercase focus:outline-none focus:border-blue-500 focus:bg-white"
@@ -1401,7 +1441,7 @@ export default function ApuEditorUI({
       </div>
 
       {/* Barra Flotante Inferior en Mobile con Totales y P.U. */}
-      <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-300/80 px-3.5 py-2 shadow-lg flex items-center justify-between">
+      <div className={`md:hidden fixed ${mobileFooterBottomClass} left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-300/80 px-3.5 py-2 shadow-lg flex items-center justify-between`}>
         <div>
           <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-tight">Precio Unitario</span>
           <span className="text-sm font-black text-emerald-700">
