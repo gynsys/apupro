@@ -126,8 +126,8 @@ const Cost360Dashboard = () => {
     toast.custom(
       (t) => (
         <div
-          className={`mb-7 md:mb-0 inline-flex items-center gap-2 px-3.5 py-2 bg-slate-900/95 text-white rounded-full text-xs font-semibold shadow-xl backdrop-blur border border-slate-700/70 transition-all duration-200 ${
-            t.visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+          className={`mt-1 md:mt-14 inline-flex items-center gap-2 px-3.5 py-2 bg-slate-900/95 text-white rounded-full text-xs font-semibold shadow-xl backdrop-blur border border-slate-700/70 transition-all duration-200 ${
+            t.visible ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-6'
           }`}
         >
           <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
@@ -138,7 +138,7 @@ const Cost360Dashboard = () => {
       {
         id: 'costbase-results-count',
         duration: 2800,
-        position: 'bottom-right',
+        position: 'top-right',
       }
     );
   }, [loading, totalItems, search, searchCovenin, activeTab]);
