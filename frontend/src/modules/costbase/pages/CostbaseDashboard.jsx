@@ -211,7 +211,7 @@ const Cost360Dashboard = () => {
   ];
 
   return (
-    <div className="absolute top-0 left-0 right-0 bottom-16 lg:bottom-0 p-0 sm:p-4 md:p-6 flex flex-col overflow-hidden gap-1.5 sm:gap-4">
+    <div className="absolute top-0 left-0 right-0 bottom-7 md:bottom-16 lg:bottom-0 p-0 sm:p-4 md:p-6 flex flex-col overflow-hidden gap-1.5 sm:gap-4">
 
       <div className="rounded-none sm:rounded-2xl overflow-hidden shrink-0" style={glassStrong}>
         <div

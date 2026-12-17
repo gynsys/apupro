@@ -2,7 +2,7 @@ import React, { useState, useContext, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Layout, LogOut, Menu, X, Home, Settings,
-  FileText, Database, Server, Cpu, ChevronRight, Copy, Calculator, ShieldAlert,
+  FileText, Database, Server, Cpu, ChevronRight, ChevronUp, ChevronDown, Copy, Calculator, ShieldAlert,
   LogIn, UserPlus
 } from 'lucide-react';
 import { FaTools, FaFileUpload } from 'react-icons/fa';
@@ -35,6 +35,12 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const { isAuthenticated, user, logout, checkAuth, authModalMode, openAuthModal, closeAuthModal } = useContext(AuthContext);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileBottomNavOpen, setMobileBottomNavOpen] = useState(false);
+  const isCostbaseViewer =
+    (location.pathname === '/catalogo' ||
+      location.pathname === '/costbase' ||
+      location.pathname === '/cost360') &&
+    !location.pathname.includes('ai-generator');
   const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -297,7 +303,7 @@ export default function AppLayout() {
     >
       {/* ── ZONE 2: TOP HEADER — glass bar ────────────────────── */}
       <header
-        className="print:hidden min-h-[3.5rem] pt-safe sticky top-0 z-50 flex items-center px-3 sm:px-4 gap-2 sm:gap-3"
+        className={`print:hidden min-h-[3.5rem] pt-safe sticky top-0 z-50 ${isCostbaseViewer ? 'hidden md:flex' : 'flex'} items-center px-3 sm:px-4 gap-2 sm:gap-3`}
         style={{
           background: 'rgba(255,255,255,0.85)',
           backdropFilter: 'blur(16px)',
@@ -465,7 +471,7 @@ export default function AppLayout() {
         )}
 
         {/* ── MAIN CONTENT ──────────────────────────────────── */}
-        <main className="flex-1 overflow-y-auto print:h-auto print:block print:overflow-visible min-w-0 relative pb-16 lg:pb-0">
+        <main className={`flex-1 overflow-y-auto print:h-auto print:block print:overflow-visible min-w-0 relative ${isCostbaseViewer ? 'pb-7 md:pb-16 lg:pb-0' : 'pb-16 lg:pb-0'}`}>
           <Outlet />
         </main>
 
@@ -476,7 +482,18 @@ export default function AppLayout() {
         aria-label="Navegación móvil inferior"
         className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-safe transition-transform duration-200"
       >
-        <div className="grid grid-cols-5 h-14 items-center px-1">
+        {isCostbaseViewer && (
+          <button
+            type="button"
+            onClick={() => setMobileBottomNavOpen((prev) => !prev)}
+            aria-expanded={mobileBottomNavOpen}
+            className="md:hidden w-full h-7 px-4 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-600 hover:text-blue-600 hover:bg-slate-50/80 transition-colors cursor-pointer"
+          >
+            {mobileBottomNavOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+            <span>{mobileBottomNavOpen ? 'Ocultar menú' : 'Menú'}</span>
+          </button>
+        )}
+        <div className={`grid grid-cols-5 h-14 items-center px-1 ${isCostbaseViewer && !mobileBottomNavOpen ? 'hidden md:grid' : ''}`}>
           {/* 1. Presupuestos */}
           <Link
             to="/budgets"
