@@ -126,13 +126,13 @@ const Cost360Dashboard = () => {
     toast.custom(
       (t) => (
         <div
-          className={`mt-1 md:mt-14 inline-flex items-center gap-2 px-3.5 py-2 bg-slate-900/95 text-white rounded-full text-xs font-semibold shadow-xl backdrop-blur border border-slate-700/70 transition-all duration-200 ${
+          className={`mt-[42dvh] inline-flex items-center gap-2 px-3.5 py-2 bg-blue-600/95 text-white rounded-full text-xs font-semibold shadow-xl backdrop-blur border border-blue-400/60 transition-all duration-200 ${
             t.visible ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-6'
           }`}
         >
-          <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
+          <span className="w-2 h-2 rounded-full bg-sky-200 shrink-0" />
           <span className="font-bold text-white">{formattedCount}</span>
-          <span className="text-slate-200 font-medium">{label}</span>
+          <span className="text-blue-50 font-medium">{label}</span>
         </div>
       ),
       {
