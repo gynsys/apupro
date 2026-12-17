@@ -319,7 +319,7 @@ export default function APUViewer() {
             >
               <ArrowLeft size={20} />
             </button>
-            <h2 className="text-sm font-bold text-slate-600 uppercase tracking-wider flex items-center gap-2">
+            <h2 className="hidden md:flex text-sm font-bold text-slate-600 uppercase tracking-wider items-center gap-2">
               <Calculator size={16} className="text-blue-500" /> ANÁLISIS DE PRECIO UNITARIO
             </h2>
           </div>

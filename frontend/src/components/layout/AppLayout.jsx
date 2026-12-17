@@ -535,18 +535,26 @@ export default function AppLayout() {
             <span className="text-[10px] leading-tight truncate">Crear APU</span>
           </Link>
 
-          {/* 4. Calculadora FCAS */}
-          <Link
-            to="/fcas"
-            className={`flex flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] touch-target rounded-lg transition-colors ${
-              location.pathname.startsWith('/fcas')
+          {/* 4. Importar Presupuesto */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!isAuthenticated) {
+                openAuthModal('register');
+                return;
+              }
+              setShowImportChoiceModal(true);
+            }}
+            aria-label="Importar Presupuesto desde Archivo"
+            className={`flex flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] touch-target rounded-lg transition-colors cursor-pointer ${
+              showImportChoiceModal || showBudgetImportModal
                 ? 'text-blue-600 font-bold'
                 : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
           >
-            <Calculator size={20} className={location.pathname.startsWith('/fcas') ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
-            <span className="text-[10px] leading-tight truncate">FCAS</span>
-          </Link>
+            <FaFileUpload size={19} />
+            <span className="text-[10px] leading-tight truncate">Importar</span>
+          </button>
 
           {/* 5. Menú Más */}
           <button

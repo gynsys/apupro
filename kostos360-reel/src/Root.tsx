@@ -12,6 +12,10 @@ import { KostosLogoAnimated } from "./components/KostosLogoAnimated";
 import { KostosOutroAnimated } from "./components/KostosOutroAnimated";
 import { BusquedaInversaVideo, BUSQUEDA_INVERSA_TOTAL_FRAMES } from "./BusquedaInversaVideo";
 import { EndometriosisStatsVideo, ENDO_STATS_TOTAL_FRAMES } from "./EndometriosisStatsVideo";
+import {
+  AccesoOnlineGratisVideo,
+  ACCESO_ONLINE_GRATIS_TOTAL_FRAMES,
+} from "./AccesoOnlineGratisVideo";
 import { SceneHook } from "./scenes/SceneHook";
 import { SceneBrand } from "./scenes/SceneBrand";
 import { SceneAIGenerator } from "./scenes/SceneAIGenerator";
@@ -29,6 +33,14 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <Folder name="Kostos360">
+        <Composition
+          id="Kostos360-Acceso-Online-Gratis-9x16"
+          component={AccesoOnlineGratisVideo}
+          durationInFrames={ACCESO_ONLINE_GRATIS_TOTAL_FRAMES}
+          fps={30}
+          width={1080}
+          height={1920}
+        />
         <Composition
           id="DraMariel-Endometriosis-Stats-9x16"
           component={EndometriosisStatsVideo}
