@@ -55,57 +55,216 @@ const EditorialCanvas: React.FC<{ readonly children: React.ReactNode }> = ({ chi
   </AbsoluteFill>
 );
 
-const MonogramHeader: React.FC<{ readonly compact?: boolean }> = ({ compact = false }) => (
-  <div
-    style={{
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      gap: compact ? 6 : 10,
-    }}
-  >
+type WordToken = {
+  readonly text: string;
+  readonly strong?: boolean;
+  readonly color?: string;
+};
+
+/** Revela texto palabra por palabra sincronizado con un rango de frames de narración. */
+const WordReveal: React.FC<{
+  readonly tokens: readonly WordToken[];
+  readonly startFrame: number;
+  readonly endFrame: number;
+  readonly style?: React.CSSProperties;
+  readonly gap?: string;
+}> = ({ tokens, startFrame, endFrame, style, gap = "0 10px" }) => {
+  const frame = useSceneFrame();
+  const count = Math.max(1, tokens.length);
+  const span = Math.max(12, endFrame - startFrame);
+
+  return (
     <div
       style={{
-        fontFamily: "Georgia, 'Times New Roman', serif",
-        fontSize: compact ? 52 : 76,
-        fontWeight: 700,
-        color: BURGUNDY,
-        letterSpacing: "-0.06em",
-        lineHeight: 1,
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        gap,
+        ...style,
       }}
     >
-      MH
+      {tokens.map((tok, idx) => {
+        const wStart = startFrame + (idx / count) * span;
+        const op = interpolate(frame, [wStart, wStart + 7], [0, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        });
+        const y = interpolate(frame, [wStart, wStart + 7], [10, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+          easing: Easing.out(Easing.cubic),
+        });
+
+        return (
+          <span
+            key={`${idx}-${tok.text}`}
+            style={{
+              display: "inline-block",
+              opacity: op,
+              transform: `translateY(${y}px)`,
+              fontWeight: tok.strong ? 800 : undefined,
+              color: tok.color,
+            }}
+          >
+            {tok.text}
+          </span>
+        );
+      })}
     </div>
+  );
+};
+
+const toTokens = (
+  text: string,
+  strongWords: readonly string[] = [],
+  strongColor?: string
+): readonly WordToken[] =>
+  text.split(" ").map((word) => {
+    const clean = word.toLowerCase().replace(/[.,;:¿?¡!]/g, "");
+    const isStrong = strongWords.includes(clean);
+    return {
+      text: word,
+      strong: isStrong,
+      color: isStrong ? strongColor : undefined,
+    };
+  });
+
+const MonogramHeader: React.FC<{
+  readonly compact?: boolean;
+  readonly animated?: boolean;
+  readonly showHandle?: boolean;
+}> = ({ compact = false, animated = false, showHandle = true }) => {
+  const frame = useSceneFrame();
+  const { fps } = useVideoConfig();
+
+  const mProg = animated
+    ? spring({ frame, fps, config: { damping: 14, stiffness: 85, mass: 1.1 } })
+    : 1;
+  const barProg = animated
+    ? spring({ frame: Math.max(0, frame - 18), fps, config: { damping: 15, stiffness: 100 } })
+    : 1;
+  const hLegProg = animated
+    ? spring({ frame: Math.max(0, frame - 30), fps, config: { damping: 14, stiffness: 90 } })
+    : 1;
+  const nameOp = animated
+    ? interpolate(frame, [38, 58], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+    : 1;
+  const subOp = animated
+    ? interpolate(frame, [52, 72], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+    : 1;
+
+  const size = compact ? 52 : 84;
+  const mScale = interpolate(mProg, [0, 1], [5.5, 1]);
+  const hScaleY = interpolate(hLegProg, [0, 1], [0.05, 1]);
+  const hX = interpolate(hLegProg, [0, 1], [40, 0]);
+
+  return (
     <div
       style={{
-        fontFamily: "Georgia, 'Times New Roman', serif",
-        fontSize: compact ? 24 : 32,
-        fontWeight: 700,
-        color: CHARCOAL,
-        lineHeight: 1.1,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: compact ? 6 : 12,
       }}
     >
-      Dra. Mariel Herrera
+      {/* Monograma editorial MH construido: M -> barra central -> trazo vertical H */}
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          fontFamily: "Georgia, 'Times New Roman', serif",
+          fontSize: size,
+          fontWeight: 700,
+          color: BURGUNDY,
+          lineHeight: 1,
+          letterSpacing: "-0.06em",
+        }}
+      >
+        <span
+          style={{
+            display: "inline-block",
+            opacity: animated
+              ? interpolate(frame, [0, 10], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+              : 1,
+            transform: `scale(${mScale})`,
+          }}
+        >
+          M
+        </span>
+        <span
+          style={{
+            display: "inline-block",
+            width: compact ? 14 : 22,
+            height: compact ? 4 : 6,
+            background: BURGUNDY,
+            margin: "0 -2px",
+            transformOrigin: "left center",
+            opacity: animated
+              ? interpolate(frame, [18, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+              : 1,
+            transform: `scaleX(${barProg})`,
+          }}
+        />
+        <span
+          style={{
+            display: "inline-block",
+            width: compact ? 6 : 10,
+            height: compact ? 38 : 62,
+            background: BURGUNDY,
+            borderRadius: 1,
+            opacity: animated
+              ? interpolate(frame, [30, 38], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+              : 1,
+            transform: `translateX(${hX}px) scaleY(${hScaleY})`,
+          }}
+        />
+      </div>
+      <div
+        style={{
+          fontFamily: "Georgia, 'Times New Roman', serif",
+          fontSize: compact ? 24 : 34,
+          fontWeight: 700,
+          color: CHARCOAL,
+          lineHeight: 1.1,
+          opacity: nameOp,
+        }}
+      >
+        Dra. Mariel Herrera
+      </div>
+      <div
+        style={{
+          fontFamily: BODY_FONT,
+          fontSize: compact ? 15 : 18,
+          fontWeight: 600,
+          color: MUTED,
+          letterSpacing: 1.6,
+          textTransform: "uppercase",
+          opacity: subOp,
+        }}
+      >
+        Ginecólogo Obstetra{showHandle ? " · @draendog" : ""}
+      </div>
     </div>
-    <div
-      style={{
-        fontFamily: BODY_FONT,
-        fontSize: compact ? 15 : 18,
-        fontWeight: 600,
-        color: MUTED,
-        letterSpacing: 1.6,
-        textTransform: "uppercase",
-      }}
-    >
-      Ginecólogo Obstetra · @draendog
-    </div>
-  </div>
+  );
+};
+
+const INTRO_TITLE_TOKENS: readonly WordToken[] = [
+  { text: "¿Normalizas" },
+  { text: "el" },
+  { text: "dolor" },
+  { text: "menstrual" },
+  { text: "cada", color: BURGUNDY },
+  { text: "mes?", color: BURGUNDY },
+];
+
+const INTRO_SUB_TOKENS = toTokens(
+  "Analizamos los resultados reales de las mujeres que completaron nuestro test de coincidencia de síntomas con endometriosis en nuestro bot.",
+  ["resultados", "reales", "endometriosis", "bot"],
+  BURGUNDY
 );
 
 const IntroScene: React.FC = () => {
   const frame = useSceneFrame();
-  const { fps } = useVideoConfig();
-  const badgeScale = spring({ frame, fps, config: { damping: 14, stiffness: 130 } });
 
   return (
     <EditorialCanvas>
@@ -121,13 +280,11 @@ const IntroScene: React.FC = () => {
           fontFamily: BODY_FONT,
         }}
       >
-        <div style={{ transform: `scale(${interpolate(badgeScale, [0, 1], [0.85, 1])})` }}>
-          <MonogramHeader />
-        </div>
+        <MonogramHeader animated />
 
         <div
           style={{
-            ...reveal(frame, 16, 18),
+            ...reveal(frame, 62, 18),
             background: BLUSH,
             color: BURGUNDY,
             borderRadius: 999,
@@ -140,59 +297,76 @@ const IntroScene: React.FC = () => {
           RESULTADOS REALES · TEST DE ENDOMETRIOSIS
         </div>
 
-        <div
+        <WordReveal
+          tokens={INTRO_TITLE_TOKENS}
+          startFrame={32}
+          endFrame={112}
+          gap="0 18px"
           style={{
-            ...reveal(frame, 26, 22, 32),
             fontFamily: "Georgia, 'Times New Roman', serif",
             fontSize: 74,
             fontWeight: 700,
-            lineHeight: 1.06,
+            lineHeight: 1.08,
             color: CHARCOAL,
             maxWidth: 900,
           }}
-        >
-          ¿Normalizas el dolor menstrual{" "}
-          <span style={{ color: BURGUNDY }}>cada mes?</span>
-        </div>
+        />
 
-        <div
+        <WordReveal
+          tokens={INTRO_SUB_TOKENS}
+          startFrame={120}
+          endFrame={276}
+          gap="0 9px"
           style={{
-            ...reveal(frame, 48, 20),
             color: MUTED,
             fontSize: 30,
             lineHeight: 1.4,
-            maxWidth: 800,
+            maxWidth: 820,
             fontWeight: 500,
           }}
-        >
-          Analizamos los resultados reales de las mujeres que completaron nuestro
-          test de coincidencia de síntomas con endometriosis en nuestro bot.
-        </div>
+        />
       </AbsoluteFill>
     </EditorialCanvas>
   );
 };
 
+const BOT_ANSWERS: readonly boolean[] = [
+  true, true, false, true, true, true, false, true, true, false,
+];
+
 const SampleScene: React.FC = () => {
   const frame = useSceneFrame();
   const count = Math.round(
-    interpolate(frame, [20, 75], [0, 149], {
+    interpolate(frame, [16, 120], [0, 149], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
       easing: Easing.out(Easing.cubic),
     })
   );
+  const answeredCount = Math.min(
+    10,
+    Math.max(
+      0,
+      Math.floor(
+        interpolate(frame, [30, 185], [0, 10.99], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })
+      )
+    )
+  );
+  const lastAnswerYes = answeredCount > 0 ? BOT_ANSWERS[answeredCount - 1] : null;
 
   return (
     <EditorialCanvas>
       <AbsoluteFill
         style={{
-          padding: "120px 80px",
+          padding: "110px 80px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          gap: 28,
+          gap: 24,
           fontFamily: BODY_FONT,
           textAlign: "center",
         }}
@@ -214,17 +388,17 @@ const SampleScene: React.FC = () => {
 
         <div
           style={{
-            ...reveal(frame, 12, 20, 28),
+            ...reveal(frame, 10, 20, 28),
             width: "100%",
             background: "#FFFFFF",
             borderRadius: 28,
-            padding: "36px 36px",
+            padding: "32px 34px",
             boxShadow: "0 20px 60px rgba(142,27,66,0.1)",
             border: "1px solid rgba(142,27,66,0.12)",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: 12,
+            gap: 10,
             textAlign: "center",
           }}
         >
@@ -232,7 +406,7 @@ const SampleScene: React.FC = () => {
             <span
               style={{
                 fontFamily: DISPLAY_FONT,
-                fontSize: 128,
+                fontSize: 124,
                 fontWeight: 900,
                 lineHeight: 0.9,
                 color: BURGUNDY,
@@ -252,16 +426,23 @@ const SampleScene: React.FC = () => {
             </span>
           </div>
 
-          <div style={{ color: MUTED, fontSize: 25, lineHeight: 1.38, maxWidth: 820 }}>
-            Cuestionario de <strong>10 preguntas clínicas</strong> sobre dolor pélvico,
-            fatiga, síntomas digestivos y antecedentes.
-          </div>
+          <WordReveal
+            tokens={toTokens(
+              "Cuestionario de 10 preguntas clínicas sobre dolor pélvico, fatiga, síntomas digestivos y antecedentes.",
+              ["10", "preguntas", "clínicas"],
+              CHARCOAL
+            )}
+            startFrame={32}
+            endFrame={172}
+            gap="0 7px"
+            style={{ color: MUTED, fontSize: 24, lineHeight: 1.38, maxWidth: 820 }}
+          />
         </div>
 
         <div
           style={{
-            ...reveal(frame, 28, 20, 24),
-            width: 540,
+            ...reveal(frame, 22, 20, 24),
+            width: 530,
             borderRadius: 26,
             overflow: "hidden",
             border: "4px solid rgba(142,27,66,0.22)",
@@ -273,6 +454,56 @@ const SampleScene: React.FC = () => {
             src={staticFile("endo-bot.jpg")}
             style={{ width: "100%", height: "auto", display: "block" }}
           />
+          <div
+            style={{
+              background: "#F8FAFC",
+              borderTop: "1px solid #E2E8F0",
+              padding: "14px 18px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ color: CHARCOAL, fontSize: 16, fontWeight: 800 }}>
+                Pregunta {Math.max(1, answeredCount)}/10 · {answeredCount * 10} % completado
+              </span>
+              {lastAnswerYes !== null && (
+                <span
+                  style={{
+                    background: lastAnswerYes ? "#DCFCE7" : "#FEE2E2",
+                    color: lastAnswerYes ? "#15803D" : "#B91C1C",
+                    borderRadius: 999,
+                    padding: "4px 12px",
+                    fontSize: 14,
+                    fontWeight: 900,
+                  }}
+                >
+                  {lastAnswerYes ? "👍 Sí" : "👎 No"}
+                </span>
+              )}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(10, 1fr)", gap: 6 }}>
+              {BOT_ANSWERS.map((isYes, i) => {
+                const filled = i < answeredCount;
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      height: 24,
+                      borderRadius: 6,
+                      background: filled
+                        ? isYes
+                          ? "#16A34A"
+                          : "#DC2626"
+                        : "#E2E8F0",
+                      border: filled ? "none" : "1px solid #CBD5E1",
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div
@@ -299,10 +530,11 @@ const CHART_DATA: readonly {
   readonly pct: number;
   readonly color: string;
   readonly delay: number;
+  readonly duration: number;
 }[] = [
-  { label: "Alta coincidencia", count: 79, pct: 53.0, color: BURGUNDY, delay: 24 },
-  { label: "Moderada coincidencia", count: 59, pct: 39.6, color: BURGUNDY_LIGHT, delay: 56 },
-  { label: "Baja coincidencia", count: 11, pct: 7.4, color: NEUTRAL_BAR, delay: 88 },
+  { label: "Alta coincidencia", count: 79, pct: 53.0, color: BURGUNDY, delay: 25, duration: 105 },
+  { label: "Moderada coincidencia", count: 59, pct: 39.6, color: BURGUNDY_LIGHT, delay: 120, duration: 105 },
+  { label: "Baja coincidencia", count: 11, pct: 7.4, color: NEUTRAL_BAR, delay: 215, duration: 95 },
 ];
 
 const ChartScene: React.FC = () => {
@@ -335,18 +567,25 @@ const ChartScene: React.FC = () => {
           >
             <BarChart3 size={26} /> DISTRIBUCIÓN DE RESULTADOS (N = 149)
           </div>
-          <div
+          <WordReveal
+            tokens={[
+              { text: "¿Qué" },
+              { text: "arrojaron" },
+              { text: "los", color: BURGUNDY },
+              { text: "tests?", color: BURGUNDY },
+            ]}
+            startFrame={8}
+            endFrame={48}
+            gap="0 14px"
             style={{
-              ...reveal(frame, 6, 18),
+              justifyContent: "flex-start",
               fontFamily: "Georgia, 'Times New Roman', serif",
               fontSize: 62,
               fontWeight: 700,
               lineHeight: 1.04,
               color: CHARCOAL,
             }}
-          >
-            ¿Qué arrojaron <span style={{ color: BURGUNDY }}>los tests?</span>
-          </div>
+          />
         </div>
 
         <div
@@ -363,7 +602,7 @@ const ChartScene: React.FC = () => {
           }}
         >
           {CHART_DATA.map((item) => {
-            const prog = interpolate(frame, [item.delay, item.delay + 40], [0, 1], {
+            const prog = interpolate(frame, [item.delay, item.delay + item.duration], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
               easing: Easing.out(Easing.cubic),
@@ -413,7 +652,7 @@ const ChartScene: React.FC = () => {
 
           <div
             style={{
-              ...reveal(frame, 140, 16),
+              ...reveal(frame, 305, 18),
               paddingTop: 18,
               borderTop: "1px solid rgba(0,0,0,0.08)",
               display: "flex",
@@ -468,16 +707,22 @@ const InsightScene: React.FC = () => {
           <div style={{ fontSize: 28, fontWeight: 800, marginTop: 14, color: BLUSH }}>
             138 de 149 evaluadas
           </div>
-          <div style={{ fontSize: 24, lineHeight: 1.4, marginTop: 14, color: "#FFFFFF" }}>
-            Presentaron coincidencia <strong>Alta o Moderada</strong> de síntomas compatibles
-            con endometriosis como{" "}
-            <strong>dolor pélvico, dismenorrea, dispareunia, dolor al evacuar y fatiga</strong>.
-          </div>
+          <WordReveal
+            tokens={toTokens(
+              "Presentaron coincidencia Alta o Moderada de síntomas compatibles con endometriosis como dolor pélvico, dismenorrea, dispareunia, dolor al evacuar y fatiga.",
+              ["alta", "moderada", "dolor", "pélvico", "dismenorrea", "dispareunia", "evacuar", "fatiga"],
+              "#FFFFFF"
+            )}
+            startFrame={35}
+            endFrame={220}
+            gap="0 8px"
+            style={{ fontSize: 24, lineHeight: 1.4, marginTop: 14, color: "#FFFFFF" }}
+          />
         </div>
 
         <div
           style={{
-            ...reveal(frame, 44, 20, 22),
+            ...reveal(frame, 200, 20, 22),
             background: "#FFFFFF",
             borderRadius: 24,
             padding: "36px 36px",
@@ -491,14 +736,23 @@ const InsightScene: React.FC = () => {
           }}
         >
           <Activity size={42} color={BURGUNDY} style={{ flexShrink: 0 }} />
-          <div style={{ color: CHARCOAL, fontSize: 30, lineHeight: 1.4, fontWeight: 600 }}>
-            El dolor que interfiere con tu vida <strong>no es normal</strong>. Un test
-            orientativo es el primer paso; el diagnóstico requiere{" "}
-            <strong style={{ color: BURGUNDY }}>
-              evaluación especializada y mapeo ecográfico
-            </strong>
-            .
-          </div>
+          <WordReveal
+            tokens={toTokens(
+              "El dolor que interfiere con tu vida no es normal. Un test orientativo es el primer paso; el diagnóstico requiere evaluación especializada y mapeo ecográfico.",
+              ["no", "es", "normal", "evaluación", "especializada", "mapeo", "ecográfico"],
+              BURGUNDY
+            )}
+            startFrame={225}
+            endFrame={375}
+            gap="0 8px"
+            style={{
+              justifyContent: "flex-start",
+              color: CHARCOAL,
+              fontSize: 30,
+              lineHeight: 1.4,
+              fontWeight: 600,
+            }}
+          />
         </div>
       </AbsoluteFill>
     </EditorialCanvas>
@@ -515,23 +769,53 @@ const CtaScene: React.FC = () => {
     <EditorialCanvas>
       <AbsoluteFill
         style={{
-          padding: "140px 80px",
+          padding: "90px 80px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          gap: 36,
+          gap: 24,
           textAlign: "center",
           fontFamily: BODY_FONT,
         }}
       >
         <div style={reveal(frame, 0, 18)}>
-          <MonogramHeader />
+          <MonogramHeader showHandle={false} />
         </div>
 
         <div
           style={{
-            ...reveal(frame, 16, 18),
+            ...reveal(frame, 8, 18, 22),
+            height: 360,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Img
+            src={staticFile("dra-mariel-cutout.png")}
+            style={{
+              height: "100%",
+              width: "auto",
+              objectFit: "contain",
+              filter: "drop-shadow(0 18px 36px rgba(142,27,66,0.18))",
+            }}
+          />
+        </div>
+
+        <WordReveal
+          tokens={[
+            { text: "¿Tienes" },
+            { text: "síntomas" },
+            { text: "o" },
+            { text: "dudas" },
+            { text: "sobre" },
+            { text: "endometriosis?", color: BURGUNDY },
+          ]}
+          startFrame={20}
+          endFrame={85}
+          gap="0 13px"
+          style={{
             fontFamily: "Georgia, 'Times New Roman', serif",
             fontSize: 48,
             fontWeight: 700,
@@ -539,10 +823,7 @@ const CtaScene: React.FC = () => {
             lineHeight: 1.15,
             maxWidth: 820,
           }}
-        >
-          ¿Tienes síntomas o dudas sobre{" "}
-          <span style={{ color: BURGUNDY }}>endometriosis?</span>
-        </div>
+        />
 
         <div
           style={{

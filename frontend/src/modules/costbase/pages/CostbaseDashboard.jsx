@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FiSearch, FiLayers, FiArrowRight, FiBox, FiTool, FiUsers, FiDatabase, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiLayers, FiArrowRight, FiBox, FiTool, FiUsers, FiDatabase, FiTrash2, FiChevronDown, FiChevronUp, FiSliders } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import cost360Service from '../services/cost360Service';
 import { getCatalogStats } from '../services/costbaseService';
@@ -67,6 +67,7 @@ const Cost360Dashboard = () => {
   // Costos desde contexto global
   const { costosConfig, updateCostosConfig, loading: loadingCostos } = useUserCostos();
   const [draft, setDraft] = useState(null);
+  const [mobileCostosOpen, setMobileCostosOpen] = useState(false);
   const currentCostos = draft ?? costosConfig;
 
   const handleCostoChange = (key, value) => {
@@ -210,24 +211,24 @@ const Cost360Dashboard = () => {
   ];
 
   return (
-    <div className="absolute top-0 left-0 right-0 bottom-16 lg:bottom-0 p-2 sm:p-4 md:p-6 flex flex-col overflow-hidden gap-3 sm:gap-4">
+    <div className="absolute top-0 left-0 right-0 bottom-16 lg:bottom-0 p-0 sm:p-4 md:p-6 flex flex-col overflow-hidden gap-1.5 sm:gap-4">
 
-      <div className="rounded-2xl overflow-hidden" style={glassStrong}>
+      <div className="rounded-none sm:rounded-2xl overflow-hidden shrink-0" style={glassStrong}>
         <div
-          className="px-4 sm:px-6 py-3.5 sm:py-5 flex items-center gap-3 sm:gap-4"
+          className="px-3 py-2 sm:px-6 sm:py-5 flex items-center gap-2.5 sm:gap-4"
           style={{
             background: 'linear-gradient(90deg, rgba(37,99,235,0.08) 0%, rgba(99,102,241,0.04) 100%)',
             borderBottom: '1px solid rgba(148,163,255,0.2)',
           }}
         >
           <div
-            className="p-2 sm:p-2.5 rounded-xl shadow-sm shrink-0"
+            className="p-1.5 sm:p-2.5 rounded-xl shadow-sm shrink-0"
             style={{ background: 'linear-gradient(135deg,#2563eb,#4f46e5)', color: '#fff' }}
           >
-            <FiDatabase size={20} className="sm:w-[22px] sm:h-[22px]" />
+            <FiDatabase size={18} className="sm:w-[22px] sm:h-[22px]" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-base sm:text-xl font-extrabold text-slate-800 tracking-tight leading-snug">
+            <h1 className="text-sm sm:text-xl font-extrabold text-slate-800 tracking-tight leading-snug truncate sm:whitespace-normal">
               Explora las Bases de Datos, Insumos, Materiales o Personal
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-0.5">
@@ -286,47 +287,114 @@ const Cost360Dashboard = () => {
             })}
           </div>
 
-          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 sm:gap-3 items-stretch sm:items-end pb-1">
-            {/* Inputs de costos */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
-              <div className="grid grid-cols-4 sm:flex gap-1.5 sm:gap-2 items-end">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2 sm:gap-3 items-stretch sm:items-end pb-0.5 sm:pb-1">
+            {/* Acordeón de costos para móvil */}
+            <div className="md:hidden rounded-xl border border-slate-200/80 bg-white/75 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setMobileCostosOpen((prev) => !prev)}
+                aria-expanded={mobileCostosOpen}
+                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50/80 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <FiSliders size={14} className="text-blue-600 shrink-0" />
+                  <span className="truncate">
+                    Util {currentCostos?.porcentajeUtilidad ?? 0}% · Admin {currentCostos?.porcentajeAdministracion ?? 0}% · IVA {currentCostos?.iva ?? 0}% · FCAS {currentCostos?.fcas ?? 0}%
+                  </span>
+                </span>
+                {mobileCostosOpen ? (
+                  <FiChevronUp size={16} className="text-slate-500 shrink-0" />
+                ) : (
+                  <FiChevronDown size={16} className="text-slate-500 shrink-0" />
+                )}
+              </button>
+              {mobileCostosOpen && (
+                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-slate-200/70 flex flex-col gap-2 bg-white/90">
+                  <div className="grid grid-cols-4 gap-1.5 items-end">
+                    <div className="flex flex-col items-center">
+                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Utilidad</label>
+                      <DecimalInput
+                        value={currentCostos?.porcentajeUtilidad ?? 0}
+                        onChange={(val) => handleCostoChange('porcentajeUtilidad', val)}
+                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div className="flex flex-col items-center">
+                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Admin</label>
+                      <DecimalInput
+                        value={currentCostos?.porcentajeAdministracion ?? 0}
+                        onChange={(val) => handleCostoChange('porcentajeAdministracion', val)}
+                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div className="flex flex-col items-center">
+                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">IVA %</label>
+                      <DecimalInput
+                        value={currentCostos?.iva ?? 0}
+                        onChange={(val) => handleCostoChange('iva', val)}
+                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div className="flex flex-col items-center">
+                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">F.C.A.S %</label>
+                      <DecimalInput
+                        value={currentCostos?.fcas ?? 0}
+                        onChange={(val) => handleCostoChange('fcas', val)}
+                        className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 text-center focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleSaveCostos}
+                    disabled={!draft || loadingCostos}
+                    className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors touch-target flex items-center justify-center cursor-pointer"
+                  >
+                    {loadingCostos ? 'Guardando…' : 'Guardar'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Inputs de costos (vista PC sin cambios) */}
+            <div className="hidden md:flex flex-row items-end gap-2">
+              <div className="flex gap-2 items-end">
                 <div className="flex flex-col items-center">
-                  <label className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Utilidad</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Utilidad</label>
                   <DecimalInput
                     value={currentCostos?.porcentajeUtilidad ?? 0}
                     onChange={(val) => handleCostoChange('porcentajeUtilidad', val)}
-                    className="w-full sm:w-20 px-1.5 sm:px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    className="w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
                 <div className="flex flex-col items-center">
-                  <label className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Admin</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">% Admin</label>
                   <DecimalInput
                     value={currentCostos?.porcentajeAdministracion ?? 0}
                     onChange={(val) => handleCostoChange('porcentajeAdministracion', val)}
-                    className="w-full sm:w-20 px-1.5 sm:px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    className="w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
                 <div className="flex flex-col items-center">
-                  <label className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">IVA %</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">IVA %</label>
                   <DecimalInput
                     value={currentCostos?.iva ?? 0}
                     onChange={(val) => handleCostoChange('iva', val)}
-                    className="w-full sm:w-20 px-1.5 sm:px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    className="w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
                 <div className="flex flex-col items-center">
-                  <label className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">F.C.A.S %</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center w-full mb-1 truncate">F.C.A.S %</label>
                   <DecimalInput
                     value={currentCostos?.fcas ?? 0}
                     onChange={(val) => handleCostoChange('fcas', val)}
-                    className="w-full sm:w-20 px-1.5 sm:px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    className="w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 text-center focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
               </div>
               <button
                 onClick={handleSaveCostos}
                 disabled={!draft || loadingCostos}
-                className="px-3 py-2 sm:py-0 sm:h-[36px] sm:min-h-0 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors touch-target flex items-center justify-center cursor-pointer"
+                className="px-3 h-[36px] min-h-0 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors touch-target flex items-center justify-center cursor-pointer"
               >
                 {loadingCostos ? 'Guardando…' : 'Guardar'}
               </button>
@@ -358,7 +426,7 @@ const Cost360Dashboard = () => {
 
       {activeTab === 'partidas' && (
         <>
-          <div className="catalog-search-panel rounded-2xl p-4 flex flex-col gap-3 relative" style={glass}>
+          <div className="catalog-search-panel rounded-none sm:rounded-2xl p-2.5 sm:p-4 flex flex-col gap-2 sm:gap-3 relative shrink-0" style={glass}>
             <Cost360SearchBar
               searchQuery={search}
               setSearchQuery={setSearch}
@@ -386,7 +454,7 @@ const Cost360Dashboard = () => {
           </div>
 
           {/* ── ZONE 5: Results list ──────────────────────── */}
-          <div className="rounded-2xl overflow-y-auto flex-1 min-h-0 flex flex-col" style={glassStrong}>
+          <div className="rounded-none sm:rounded-2xl overflow-y-auto flex-1 min-h-0 flex flex-col" style={glassStrong}>
             <div className="flex-1">
             {items.length > 0 ? (
               <ul className="divide-y" style={{ borderColor: 'rgba(148,163,255,0.15)' }}>
@@ -398,7 +466,7 @@ const Cost360Dashboard = () => {
                     onClick={() => navigate(`/catalogo/apu/${targetId}?db=${selectedDatabase}`)}
                     className="group cursor-pointer transition-all duration-200 border-l-4 border-transparent hover:border-blue-600 hover:bg-blue-50/90 hover:shadow-md hover:translate-x-1"
                   >
-                    <div className="px-5 py-4 flex items-center justify-between gap-4">
+                    <div className="px-3 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-4">
                       <div className="flex items-start gap-3 min-w-0">
                         <div
                           className="mt-0.5 p-2 rounded-lg shrink-0 transition-colors duration-150"
