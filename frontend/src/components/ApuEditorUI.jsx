@@ -309,7 +309,7 @@ export default function ApuEditorUI({
       </div>
 
       {/* Selector de Pestañas en Móvil (< md) */}
-      <div className="md:hidden sticky top-12 z-20 bg-slate-50/95 backdrop-blur py-2 -mx-2 px-2 border-b border-slate-200">
+      <div className="md:hidden sticky top-0 z-30 bg-slate-50/95 backdrop-blur py-2 -mx-2 px-2 border-b border-slate-200">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {[
             { key: 'all', label: 'Todo', icon: null },
