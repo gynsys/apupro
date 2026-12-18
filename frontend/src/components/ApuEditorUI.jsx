@@ -310,26 +310,26 @@ export default function ApuEditorUI({
 
       {/* Selector de Pestañas en Móvil (< md) */}
       <div className="md:hidden sticky top-0 z-30 bg-slate-50/95 backdrop-blur py-2 -mx-2 px-2 border-b border-slate-200">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+        <div className="grid grid-cols-5 gap-1 py-0.5">
           {[
             { key: 'all', label: 'Todo', icon: null },
-            { key: 'materials', label: `Materiales (${sectionRows('materials').length})`, icon: '📦' },
-            { key: 'equipments', label: `Equipos (${sectionRows('equipments').length})`, icon: '🚜' },
-            { key: 'labors', label: `Mano Obra (${sectionRows('labors').length})`, icon: '👷' },
-            { key: 'summary', label: 'Resumen & P.U.', icon: '📊' }
+            { key: 'materials', label: `Mat.(${sectionRows('materials').length})`, icon: '📦' },
+            { key: 'equipments', label: `Eq.(${sectionRows('equipments').length})`, icon: '🚜' },
+            { key: 'labors', label: `M.O.(${sectionRows('labors').length})`, icon: '👷' },
+            { key: 'summary', label: 'Res.', icon: '📊' }
           ].map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => setMobileTab(tab.key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-2xs ${
+              className={`px-1 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center justify-center gap-0.5 min-w-0 shadow-2xs ${
                 mobileTab === tab.key
                   ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {tab.icon && <span>{tab.icon}</span>}
-              <span>{tab.label}</span>
+              {tab.icon && <span className="shrink-0">{tab.icon}</span>}
+              <span className="truncate">{tab.label}</span>
             </button>
           ))}
         </div>
