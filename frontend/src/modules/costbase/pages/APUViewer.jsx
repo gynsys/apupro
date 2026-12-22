@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { ArrowLeft, Loader, Package, Wrench, Users, Calculator, Printer, FileSpreadsheet, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Loader, Package, Wrench, Users, Calculator, Printer, FileSpreadsheet, Save, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import cost360Service, { updateApuDetails } from '../services/cost360Service';
 import PrintAPUModal from '../../../components/PrintAPUModal';
@@ -9,6 +9,7 @@ import ExportApuExcelButton from '../components/ExportApuExcelButton';
 import ApuEditorUI from '../../../components/ApuEditorUI';
 import { AuthContext } from '../../../context/AuthContext';
 import { useUserCostos } from '../../../context/UserCostosContext';
+import PartidaMedicionModal from '../components/modals/PartidaMedicionModal';
 
 export default function APUViewer() {
   const { id } = useParams();
@@ -23,6 +24,7 @@ export default function APUViewer() {
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [medicionModalOpen, setMedicionModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
@@ -307,6 +309,18 @@ export default function APUViewer() {
           onPrint={(options) => setPrintOptions(options)} 
         />
       )}
+
+      {medicionModalOpen && item && (
+        <PartidaMedicionModal
+          item={{
+            CovPar: item.CovPar || item.CodPar || item.cov_par || item.cod_par,
+            CodPar: item.CodPar || item.cod_par || item.CovPar || item.cov_par,
+            Descri: item.description || item.descripcion || '',
+            UniPar: item.unit || item.unidad || '',
+          }}
+          onClose={() => setMedicionModalOpen(false)}
+        />
+      )}
       
       <div className="print:hidden">
         {/* TOOLBAR */}
@@ -344,6 +358,18 @@ export default function APUViewer() {
               >
                 {deleting ? <Loader className="animate-spin" size={14} /> : <Trash2 size={14} />}
                 <span>{deleting ? 'Eliminando...' : 'Eliminar'}</span>
+              </button>
+            )}
+            {item && (
+              <button
+                type="button"
+                onClick={() => setMedicionModalOpen(true)}
+                className="p-2 bg-white border border-slate-300 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
+                title="Medición y pago (Norma COVENIN)"
+                aria-label="Medición y pago"
+              >
+                <BookOpen size={20} />
+                <span className="hidden md:inline text-xs font-bold">Norma</span>
               </button>
             )}
             <button 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FiSearch, FiLayers, FiArrowRight, FiBox, FiTool, FiUsers, FiDatabase, FiTrash2, FiChevronDown, FiChevronUp, FiSliders } from 'react-icons/fi';
+import { FiSearch, FiLayers, FiArrowRight, FiBox, FiTool, FiUsers, FiDatabase, FiTrash2, FiChevronDown, FiChevronUp, FiSliders, FiBookOpen } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import cost360Service from '../services/cost360Service';
 import { getCatalogStats } from '../services/costbaseService';
@@ -13,6 +13,7 @@ import Cost360SearchBar from '../components/Cost360SearchBar';
 import { useCost360Search } from '../hooks/useCost360Search';
 import { useUserCostos } from '../../../context/UserCostosContext';
 import DecimalInput from '../../../components/DecimalInput';
+import PartidaMedicionModal from '../components/modals/PartidaMedicionModal';
 
 /* ── Shared glass style ─────────────────────────────────── */
 const glass = {
@@ -106,6 +107,7 @@ const Cost360Dashboard = () => {
   });
 
   const [catalogStats, setCatalogStats] = useState({ total_items: 16859, database_id: 'master' });
+  const [documentacionItem, setDocumentacionItem] = useState(null);
   const wasSearchingRef = useRef(false);
 
   useEffect(() => {
@@ -544,7 +546,19 @@ const Cost360Dashboard = () => {
                           <p className="text-sm text-slate-700 font-medium line-clamp-2 max-w-3xl lg:max-w-[1140px] group-hover:text-slate-900 transition-colors">{item.Descri}</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDocumentacionItem(item);
+                          }}
+                          title="Medición y pago (Norma COVENIN)"
+                          aria-label={`Ver medición y pago de ${item.CovPar || item.CodPar}`}
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <FiBookOpen size={16} />
+                        </button>
                         {selectedDatabase === 'personalizada' && (
                           <button
                             type="button"
@@ -649,6 +663,13 @@ const Cost360Dashboard = () => {
               { key: 'Bono',   label: 'Bono ($)' }
             ]
           }}
+        />
+      )}
+
+      {documentacionItem && (
+        <PartidaMedicionModal
+          item={documentacionItem}
+          onClose={() => setDocumentacionItem(null)}
         />
       )}
 
