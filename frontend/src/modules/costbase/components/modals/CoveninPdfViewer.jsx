@@ -35,7 +35,7 @@ export default function CoveninPdfViewer({ pdfUrl, initialPage = 1 }) {
       setError('');
       try {
         const pdfjsLib = await import('pdfjs-dist');
-        pdfjsLib.GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}docs/pdf.worker.min.mjs`;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}docs/pdf.worker.min.js`;
         const loadingTask = pdfjsLib.getDocument(pdfUrl);
         loadedDoc = await loadingTask.promise;
         if (cancelled) {
@@ -45,6 +45,7 @@ export default function CoveninPdfViewer({ pdfUrl, initialPage = 1 }) {
         setPdfDoc(loadedDoc);
         setNumPages(loadedDoc.numPages);
       } catch (err) {
+        console.error('Error cargando PDF de norma COVENIN:', err);
         if (!cancelled) {
           setError('No se pudo cargar el documento PDF de la norma.');
         }
