@@ -9,13 +9,11 @@ import {
   FiX,
 } from 'react-icons/fi';
 import { getPartidaDocumentacion } from '../../data/partidaDocumentacion';
-import CoveninPdfViewer from './CoveninPdfViewer';
 
 const TABS = [
   { id: 'medicion', label: 'Medición', icon: FiBookOpen },
   { id: 'pago', label: 'Pago', icon: FiDollarSign },
   { id: 'fuente', label: 'Fuente', icon: FiFileText },
-  { id: 'pdf', label: 'Norma PDF', icon: FiExternalLink },
 ];
 
 const ListBlock = ({ title, items, tone = 'slate' }) => {
@@ -102,16 +100,17 @@ export default function PartidaMedicionModal({ item, onClose }) {
                 <FiCheckCircle size={12} />
                 {doc.inheritedLabel}
               </span>
-              <button
-                type="button"
-                onClick={() => setTab('pdf')}
-                title={`Ver ${doc.source} en la página ${doc.startPage || 1}`}
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Abrir ${doc.source} en la página ${doc.startPage || 1}`}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-200 text-[11px] font-semibold transition-colors cursor-pointer"
               >
                 <FiFileText size={12} />
                 <span>{doc.source} · {doc.pages}</span>
                 <FiExternalLink size={11} className="shrink-0" />
-              </button>
+              </a>
             </div>
 
             <div className="px-4 pt-2 sm:px-6 sm:pt-3 shrink-0">
@@ -134,7 +133,7 @@ export default function PartidaMedicionModal({ item, onClose }) {
               </div>
             </div>
 
-            <div className={`flex-1 min-h-0 ${tab === 'pdf' ? 'p-2 sm:p-4 flex flex-col' : 'p-4 sm:p-6 overflow-y-auto'}`}>
+            <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">
               {tab === 'medicion' && (
                 <div className="space-y-5">
                   <div>
@@ -230,14 +229,16 @@ export default function PartidaMedicionModal({ item, onClose }) {
                       <p className="text-xs text-slate-500">
                         Ubicación: <span className="font-semibold text-slate-700">{doc.pages}</span>
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setTab('pdf')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                      <a
+                        href={pdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors"
                       >
                         <FiBookOpen size={13} />
-                        <span>Ver Norma PDF (Pág. {doc.startPage || 1})</span>
-                      </button>
+                        <span>Abrir Norma PDF (Pág. {doc.startPage || 1})</span>
+                        <FiExternalLink size={12} />
+                      </a>
                     </div>
                   </div>
                   <p className="text-xs text-slate-500 leading-relaxed">
@@ -245,13 +246,6 @@ export default function PartidaMedicionModal({ item, onClose }) {
                     partida hereda la ficha correspondiente a su código.
                   </p>
                 </div>
-              )}
-
-              {tab === 'pdf' && (
-                <CoveninPdfViewer
-                  pdfUrl={basePdfUrl}
-                  initialPage={doc.startPage || 1}
-                />
               )}
             </div>
           </>
