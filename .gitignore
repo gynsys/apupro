@@ -51,6 +51,8 @@ bot.log
 test_chatbot_report.json
 inspector_bot/data/
 libro_obra_bot/data/
+mediciones_bot/.env
+mediciones_bot/data/
 
 # Database dumps
 *.dump
