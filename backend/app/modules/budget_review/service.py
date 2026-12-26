@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.db.base import Base, engine
 from app.db.models.budget import Budget, BudgetItem
+from app.modules.budget_review.domain.ai_apu_auditor import audit_uncoded_items_batch
 from app.modules.budget_review.domain.audit_rules import (
     calculate_apu_unit_price,
     classify_finding_nature,
@@ -472,6 +473,7 @@ def _execute_snapshot_audit(
             code_locations[c_key].append(int(it_scan.get("row") or idx_scan))
 
     reported_duplicate_codes: Set[str] = set()
+    pending_evals: List[Dict[str, Any]] = []
 
     for idx, raw in enumerate(raw_items, start=1):
         is_chap = bool(raw.get("is_chapter"))
@@ -803,6 +805,27 @@ def _execute_snapshot_audit(
             "equipments": norm_eqs,
             "labors": norm_labs,
         }
+
+        pending_evals.append({
+            "rev_item": rev_item,
+            "payload": item_eval_payload,
+            "master_item": master_item,
+            "master_recipe": master_recipe,
+            "effective_display_code": effective_display_code,
+            "orig_code": orig_code,
+        })
+
+    uncoded_payloads = [p["payload"] for p in pending_evals if not p["master_item"]]
+    if uncoded_payloads:
+        audit_uncoded_items_batch(uncoded_payloads, max_workers=6, total_budget_secs=25.0)
+
+    for entry in pending_evals:
+        rev_item = entry["rev_item"]
+        item_eval_payload = entry["payload"]
+        master_item = entry["master_item"]
+        master_recipe = entry["master_recipe"]
+        effective_display_code = entry["effective_display_code"]
+        orig_code = entry["orig_code"]
 
         item_findings = evaluate_item_audit_rules(
             item_data=item_eval_payload,

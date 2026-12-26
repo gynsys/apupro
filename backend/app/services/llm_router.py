@@ -124,7 +124,9 @@ def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_p
                 return response.text.strip()
             except Exception as e:
                 err_msg = str(e)
-                if ("503" in err_msg or "UNAVAILABLE" in err_msg or "429" in err_msg) and attempt < 3:
+                err_lower = err_msg.lower()
+                is_quota_exhausted = "quota" in err_lower or "resource_exhausted" in err_lower
+                if not is_quota_exhausted and ("503" in err_msg or "UNAVAILABLE" in err_msg or "429" in err_msg) and attempt < 3:
                     sleep_time = attempt * 3
                     logger.warning(f"[LLM] Gemini transitorio (intento {attempt}/3). Reintentando en {sleep_time}s...")
                     time.sleep(sleep_time)

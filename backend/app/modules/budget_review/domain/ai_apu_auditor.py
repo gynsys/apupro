@@ -3,7 +3,9 @@ Módulo de Auditoría de APUs No Codificados con Inteligencia Artificial (Google
 Evalúa la coherencia técnica interna, suficiencia de insumos, cuadrilla de mano de obra
 y factibilidad de rendimiento en partidas especiales sin código COVENIN / maestro.
 """
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import logging
+import time
 from typing import Any, Dict, List, Optional
 from app.services.llm_router import call_llm_json
 
@@ -15,6 +17,50 @@ SYSTEM_PROMPT = (
     "técnico de ingeniería partidas especiales no codificadas. "
     "Responde SIEMPRE en formato JSON válido y en español."
 )
+
+
+def deterministic_uncoded_audit(item_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Respaldo determinista de ingeniería si la IA no está disponible o excede presupuesto de tiempo."""
+    desc = str(item_data.get("description") or "").strip()
+    perf = float(item_data.get("performance") or 1.0)
+    materials: List[Dict[str, Any]] = item_data.get("materials") or []
+    equipments: List[Dict[str, Any]] = item_data.get("equipments") or []
+    labors: List[Dict[str, Any]] = item_data.get("labors") or []
+
+    has_mat = len(materials) > 0
+    has_lab = len(labors) > 0
+    has_perf = perf > 0
+
+    desc_lower = desc.lower()
+    requires_materials = any(
+        kw in desc_lower
+        for kw in ["suministro", "instalacion", "colocacion", "construccion", "fabricacion", "manto", "tuberia"]
+    ) and not any(kw in desc_lower for kw in ["solo mano de obra", "solo acarreo", "demolicion manual"])
+
+    defects: List[str] = []
+    if requires_materials and not has_mat:
+        defects.append("La partida describe suministro/construcción pero el APU no incluye materiales.")
+    if (has_mat or len(equipments) > 0) and not has_lab:
+        defects.append("El APU posee materiales/equipos pero carece de cuadrilla de mano de obra.")
+    if not has_perf or perf <= 0:
+        defects.append("Rendimiento diario inválido o en cero.")
+
+    is_ok = len(defects) == 0
+    return {
+        "is_well_structured": is_ok,
+        "status": "CONFORME" if is_ok else "OBSERVADO",
+        "summary": (
+            "APU especial técnicamente estructurado y justificado."
+            if is_ok
+            else "APU incompleto con omisión de insumos esenciales."
+        ),
+        "technical_diagnosis": (
+            "El APU cuenta con insumos, personal y rendimiento coherentes con su alcance."
+            if is_ok
+            else "; ".join(defects)
+        ),
+        "defects": defects,
+    }
 
 
 def audit_uncoded_apu_with_ai(item_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -31,6 +77,10 @@ def audit_uncoded_apu_with_ai(item_data: Dict[str, Any]) -> Dict[str, Any]:
        - Equipos: ¿Dispone de las herramientas o maquinaria requerida?
        - Rendimiento: ¿El rendimiento diario es factible para una jornada estándar?
     """
+    precomputed = item_data.get("_precomputed_ai_audit")
+    if isinstance(precomputed, dict) and "is_well_structured" in precomputed:
+        return precomputed
+
     desc = str(item_data.get("description") or "").strip()
     unit = str(item_data.get("unit") or "UND").strip()
     perf = float(item_data.get("performance") or 1.0)
@@ -117,40 +167,55 @@ Responde ÚNICAMENTE un objeto JSON con este esquema exacto:
             "Aplicando validación técnica determinista de respaldo."
         )
 
-    # -------------------------------------------------------------------------
-    # Respaldo determinista de ingeniería si la IA no está disponible
-    # -------------------------------------------------------------------------
-    has_mat = len(materials) > 0
-    has_lab = len(labors) > 0
-    has_perf = perf > 0
+    return deterministic_uncoded_audit(item_data)
 
-    desc_lower = desc.lower()
-    requires_materials = any(
-        kw in desc_lower
-        for kw in ["suministro", "instalacion", "colocacion", "construccion", "fabricacion", "manto", "tuberia"]
-    ) and not any(kw in desc_lower for kw in ["solo mano de obra", "solo acarreo", "demolicion manual"])
 
-    defects: List[str] = []
-    if requires_materials and not has_mat:
-        defects.append("La partida describe suministro/construcción pero el APU no incluye materiales.")
-    if (has_mat or len(equipments) > 0) and not has_lab:
-        defects.append("El APU posee materiales/equipos pero carece de cuadrilla de mano de obra.")
-    if not has_perf or perf <= 0:
-        defects.append("Rendimiento diario inválido o en cero.")
+def audit_uncoded_items_batch(
+    items_data: List[Dict[str, Any]],
+    max_workers: int = 6,
+    total_budget_secs: float = 25.0,
+) -> None:
+    """Ejecuta la auditoría IA en paralelo con presupuesto máximo de tiempo para evitar 504."""
+    pending_items = [
+        it for it in items_data
+        if not isinstance(it.get("_precomputed_ai_audit"), dict)
+    ]
+    if not pending_items:
+        return
 
-    is_ok = len(defects) == 0
-    return {
-        "is_well_structured": is_ok,
-        "status": "CONFORME" if is_ok else "OBSERVADO",
-        "summary": (
-            "APU especial técnicamente estructurado y justificado."
-            if is_ok
-            else "APU incompleto con omisión de insumos esenciales."
-        ),
-        "technical_diagnosis": (
-            "El APU cuenta con insumos, personal y rendimiento coherentes con su alcance."
-            if is_ok
-            else "; ".join(defects)
-        ),
-        "defects": defects,
-    }
+    workers = max(1, min(max_workers, len(pending_items)))
+    deadline = time.monotonic() + total_budget_secs
+    executor = ThreadPoolExecutor(max_workers=workers)
+    future_to_item = {executor.submit(audit_uncoded_apu_with_ai, it): it for it in pending_items}
+    remaining = set(future_to_item.keys())
+
+    try:
+        while remaining:
+            time_left = deadline - time.monotonic()
+            if time_left <= 0:
+                logger.warning(
+                    "[AI-APU-AUDITOR] Tiempo límite (%.1fs) alcanzado; %d partidas pasan a respaldo determinista.",
+                    total_budget_secs,
+                    len(remaining),
+                )
+                break
+            done, remaining = wait(remaining, timeout=time_left, return_when=FIRST_COMPLETED)
+            if not done:
+                logger.warning(
+                    "[AI-APU-AUDITOR] Timeout parcial en lote; %d partidas pasan a respaldo determinista.",
+                    len(remaining),
+                )
+                break
+            for fut in done:
+                item = future_to_item[fut]
+                try:
+                    item["_precomputed_ai_audit"] = fut.result()
+                except Exception as exc:
+                    logger.warning("[AI-APU-AUDITOR] Error en worker paralelo: %s", exc)
+                    item["_precomputed_ai_audit"] = deterministic_uncoded_audit(item)
+        for fut in remaining:
+            fut.cancel()
+            item = future_to_item[fut]
+            item["_precomputed_ai_audit"] = deterministic_uncoded_audit(item)
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
