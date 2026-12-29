@@ -110,8 +110,10 @@ export default function CreateBudgetModal({ onClose, onSuccess, onLimitReached }
   return createPortal(
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-0 sm:p-4">
       <div
-        className={`w-full h-full sm:h-auto sm:max-h-[92dvh] ${
-          creationMode === 'ai' ? 'sm:max-w-3xl' : 'sm:max-w-[550px]'
+        className={`w-full h-full ${
+          creationMode === 'ai'
+            ? 'sm:h-[86dvh] sm:max-w-3xl'
+            : 'sm:h-auto sm:max-h-[92dvh] sm:max-w-[550px]'
         } bg-amber-100 rounded-none sm:rounded-2xl shadow-2xl overflow-hidden font-sans flex flex-col animate-in fade-in zoom-in-95 duration-200 transition-all`}
       >
         

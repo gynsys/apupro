@@ -204,7 +204,15 @@ REGLAS TÉCNICAS:
 3. Agrupa y ordena las partidas lógicamente por Capítulos COVENIN constructivos (ej. E1 OBRAS PRELIMINARES, E2 MOVIMIENTO DE TIERRA, E3 ESTRUCTURAS, E4 OBRAS ARQUITECTONICAS, E5 INSTALACIONES ELECTRICAS, E6 INSTALACIONES SANITARIAS, E9 TRANSPORTES).
 4. Redacta cada descripción en MAYÚSCULAS siguiendo el estilo técnico COVENIN venezolano (ej. "PINTURA DE CAUCHO INTERIOR EN PAREDES", "DEMOLICION A MANO DE PISOS DE CERAMICA", "CONSTRUCCION DE REVESTIMIENTO EN PISOS CON PORCELANATO", "CONSTRUCCION DE TABIQUE DIVISORIO CON LAMINAS DE YESO (DRYWALL)...").
 5. Asigna la unidad estándar COVENIN correspondiente (m2, m, m3, pza, und, kgf, pto, sg, vje).
-6. Si el texto indica metrados/cantidades explícitas (ej. "70 m2"), colócalas en quantity; si no se especifica cantidad para esa actividad, coloca 1.0 y marca quantity_estimated=true.
+6. CÁLCULO DE METRADOS Y DESCUENTO DE VANOS (COVENIN):
+   - Si el texto indica cantidades directas (ej. "75 m2"), úsalas tal cual (`quantity=75.0`, `quantity_estimated=false`).
+   - Si el texto da DIMENSIONES GEOMÉTRICAS (ej. "pared de drywall de 3 m de ancho por 2.5 m de alto", "losa de 10 x 7.5 m", "2 habitaciones de 4x3 m"): CALCULA matemáticamente el área, longitud o volumen (`3.00 * 2.50 = 7.50 m2`) y marca `quantity_estimated=false`.
+   - DESCUENTO DE VANOS OBLIGATORIO (Norma COVENIN E41/E46): Si una pared, tabique, friso o pintura incluye puertas, ventanas u otros vanos con dimensiones (ej. "pared de 3 x 2.50 m con puerta de madera de 2.10 x 0.80 m"):
+     * Calcula área del vano (`2.10 * 0.80 = 1.68 m2`).
+     * DESCUENTA el área del vano en la partida de pared, drywall, revestimiento o pintura (`7.50 - 1.68 = 5.82 m2`). Si se pinta por ambas caras sin indicación contraria en tabique divisorio interior, indica claramente el criterio en `calculation`.
+     * Incluye además la partida de la puerta/ventana (y su barniz/cerradura si corresponde), detallando `2.10 × 0.80 = 1.68 m² (1 pza)` en `calculation`.
+   - Si NO se especifican medidas ni cantidades para una actividad, coloca `quantity=1.0` y marca `quantity_estimated=true`.
+   - Registra SIEMPRE la fórmula o fuente del cálculo en el campo `calculation` (ej. "3.00×2.50 - vano puerta (2.10×0.80) = 5.82 m²" o "Dato directo: 75.00 m²" o "Sin medidas en descripción (base 1.00)").
 
 Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 {{
@@ -220,6 +228,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
           "unit": "m2",
           "quantity": 1.0,
           "quantity_estimated": true,
+          "calculation": "Fórmula o base del cómputo",
           "is_complementary": false,
           "reason": "Breve justificación técnica (1 línea)"
         }}
@@ -308,6 +317,7 @@ def preview_ai_scope_budget(
                 "unit": "",
                 "quantity": 0.0,
                 "quantity_estimated": False,
+                "calculation": "",
                 "is_complementary": False,
                 "reason": "",
                 "match_source": "chapter",
@@ -347,6 +357,7 @@ def preview_ai_scope_budget(
                     "unit": unit,
                     "quantity": round(qty, 4),
                     "quantity_estimated": bool(raw_it.get("quantity_estimated", True)),
+                    "calculation": str(raw_it.get("calculation") or "").strip()[:240],
                     "is_complementary": bool(raw_it.get("is_complementary", False)),
                     "reason": str(raw_it.get("reason") or "").strip()[:240],
                     "match_source": "ai_v4",
