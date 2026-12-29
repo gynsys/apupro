@@ -22,7 +22,8 @@ import {
   Check,
   AlertCircle,
   Users,
-  ShieldAlert
+  ShieldAlert,
+  ClipboardList
 } from 'lucide-react';
 import { FiDatabase, FiCpu } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
@@ -43,6 +44,7 @@ export default function UtilitiesModal({
   onToggleGlobalCoded,
   onToggleControlObraButton,
   onToggleBudgetReviewButton,
+  onToggleComputosButton,
   onlyCoded = false,
   onToggleOnlyCoded,
   onToggleCategory,
@@ -541,6 +543,40 @@ export default function UtilitiesModal({
                 <span
                   className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
                     config?.showBudgetReviewButton === true ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Switch visibilidad Planilla de Cómputos al público */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+              <div>
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <ClipboardList className="w-3.5 h-3.5 text-amber-600" />
+                  Planilla de Cómputos (Público)
+                </span>
+                <span className="text-[11px] text-slate-500 block mt-0.5">
+                  {config?.showComputosButton === true
+                    ? 'Activado al público: todos los usuarios ven Planilla de Cómputos en el menú'
+                    : 'Solo Super Admin: oculto para el resto de usuarios hasta activar al público'}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={config?.showComputosButton === true}
+                aria-label="Activar o desactivar Planilla de Cómputos al público"
+                onClick={() =>
+                  onToggleComputosButton &&
+                  onToggleComputosButton(!(config?.showComputosButton === true))
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 ${
+                  config?.showComputosButton === true ? 'bg-amber-500' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                    config?.showComputosButton === true ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>

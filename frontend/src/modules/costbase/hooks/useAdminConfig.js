@@ -59,6 +59,15 @@ export const useAdminConfig = () => {
     );
   }, [updateConfigFields]);
 
+  const toggleComputosButton = useCallback(async (isVisible) => {
+    return updateConfigFields(
+      { showComputosButton: Boolean(isVisible) },
+      isVisible
+        ? 'Planilla de Cómputos ACTIVADA al público'
+        : 'Planilla de Cómputos restringida a SUPER ADMIN'
+    );
+  }, [updateConfigFields]);
+
   const toggleCategory = useCallback(async (code, isVisible) => {
     const hiddenCategories = config?.hiddenCategories || [];
     let newHidden = [...hiddenCategories];
@@ -82,6 +91,7 @@ export const useAdminConfig = () => {
     toggleGlobalCoded,
     toggleControlObraButton,
     toggleBudgetReviewButton,
+    toggleComputosButton,
     toggleCategory,
   };
 };

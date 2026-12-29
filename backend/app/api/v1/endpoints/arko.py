@@ -698,6 +698,7 @@ DEFAULT_SITE_CONFIG = {
     "secondaryColor": "#27ae60",
     "showControlObraButton": True,
     "showBudgetReviewButton": False,
+    "showComputosButton": False,
     "branding": {
         "primaryColor": "#0a4275",
         "secondaryColor": "#27ae60"

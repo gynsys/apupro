@@ -42,6 +42,7 @@ export default function AppLayout() {
     user?.role === 'superadmin' ||
     user?.is_admin === true;
   const canSeeBudgetReview = isSuperAdmin || siteConfig?.showBudgetReviewButton === true;
+  const canSeeComputos = isSuperAdmin || siteConfig?.showComputosButton === true;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileBottomNavOpen, setMobileBottomNavOpen] = useState(false);
   const isCostbaseViewer =
@@ -196,6 +197,7 @@ export default function AppLayout() {
         </div>
 
         {/* Botón Planilla de Cómputos */}
+        {canSeeComputos && (
         <div className="group relative w-full">
           <button
             type="button"
@@ -224,6 +226,7 @@ export default function AppLayout() {
             </div>
           )}
         </div>
+        )}
 
         {/* Botón Calculadora FCAS */}
         <div className="group relative w-full">

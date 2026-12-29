@@ -53,7 +53,7 @@ const AdminDatabasePage = () => {
 
   const siteConfig = React.useContext(SiteConfigContext);
   const config = siteConfig?.config || {};
-  const { toggleControlObraButton, toggleBudgetReviewButton } = useAdminConfig();
+  const { toggleControlObraButton, toggleBudgetReviewButton, toggleComputosButton } = useAdminConfig();
 
   const { databases, refreshDatabases: reloadDatabases } = useDatabaseContext();
   const currentDbObj = databases.find(db => db.id === selectedDatabase);
@@ -191,6 +191,7 @@ const AdminDatabasePage = () => {
           onToggleGlobalCoded={toggleGlobalCoded}
           onToggleControlObraButton={toggleControlObraButton}
           onToggleBudgetReviewButton={toggleBudgetReviewButton}
+          onToggleComputosButton={toggleComputosButton}
           onlyCoded={onlyCoded}
           onToggleOnlyCoded={setOnlyCoded}
           onToggleCategory={toggleCategory}
