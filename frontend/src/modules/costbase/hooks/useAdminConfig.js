@@ -68,6 +68,15 @@ export const useAdminConfig = () => {
     );
   }, [updateConfigFields]);
 
+  const toggleAiBudgetBuilder = useCallback(async (isVisible) => {
+    return updateConfigFields(
+      { showAiBudgetBuilder: Boolean(isVisible) },
+      isVisible
+        ? 'Asistente IA de Presupuestos ACTIVADO al público'
+        : 'Asistente IA de Presupuestos restringido a SUPER ADMIN'
+    );
+  }, [updateConfigFields]);
+
   const toggleCategory = useCallback(async (code, isVisible) => {
     const hiddenCategories = config?.hiddenCategories || [];
     let newHidden = [...hiddenCategories];
@@ -92,6 +101,7 @@ export const useAdminConfig = () => {
     toggleControlObraButton,
     toggleBudgetReviewButton,
     toggleComputosButton,
+    toggleAiBudgetBuilder,
     toggleCategory,
   };
 };

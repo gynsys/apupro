@@ -1088,5 +1088,33 @@ export const budgetService = {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     return true;
+  },
+
+  previewAiScopeBudget: async (payload) => {
+    const response = await fetch(`${API_URL}/budgets/ai-scope/preview`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al analizar el alcance de la obra');
+    }
+    return response.json();
+  },
+
+  commitAiScopeBudget: async (payload) => {
+    const response = await fetch(`${API_URL}/budgets/ai-scope/commit`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al crear el presupuesto con IA');
+    }
+    return response.json();
   }
 };

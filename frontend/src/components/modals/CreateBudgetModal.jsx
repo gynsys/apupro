@@ -1,13 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { createPortal } from 'react-dom';
-import { X, UploadCloud, DollarSign, Hash, Percent, Trash2 } from 'lucide-react';
+import { X, UploadCloud, DollarSign, Hash, Percent, Trash2, Sparkles, FileText } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { budgetService } from '../../services/budgetService';
 import { useUserCostos } from '../../context/UserCostosContext';
+import { AuthContext } from '../../context/AuthContext';
+import { SiteConfigContext } from '../../App';
 import DecimalInput from '../DecimalInput';
+import AiScopeBudgetPanel from './AiScopeBudgetPanel';
 
 export default function CreateBudgetModal({ onClose, onSuccess, onLimitReached }) {
   const { costosConfig } = useUserCostos();
+  const { user } = useContext(AuthContext) || {};
+  const { config: siteConfig } = useContext(SiteConfigContext) || {};
+  const isSuperAdmin =
+    user?.is_superadmin === true ||
+    user?.email === 'admin@arko360.net' ||
+    user?.role === 'superadmin' ||
+    user?.is_admin === true;
+  const canUseAiBuilder = isSuperAdmin || siteConfig?.showAiBudgetBuilder === true;
+
+  const [creationMode, setCreationMode] = useState('manual'); // 'manual' | 'ai'
   const [loading, setLoading] = useState(false);
   const [logoPreview, setLogoPreview] = useState(null);
   const [formData, setFormData] = useState({
@@ -96,22 +109,69 @@ export default function CreateBudgetModal({ onClose, onSuccess, onLimitReached }
 
   return createPortal(
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-0 sm:p-4">
-      <div className="w-full h-full sm:h-auto sm:max-h-[92dvh] sm:max-w-[550px] bg-amber-100 rounded-none sm:rounded-2xl shadow-2xl overflow-hidden font-sans flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div
+        className={`w-full h-full sm:h-auto sm:max-h-[92dvh] ${
+          creationMode === 'ai' ? 'sm:max-w-3xl' : 'sm:max-w-[550px]'
+        } bg-amber-100 rounded-none sm:rounded-2xl shadow-2xl overflow-hidden font-sans flex flex-col animate-in fade-in zoom-in-95 duration-200 transition-all`}
+      >
         
         {/* Encabezado */}
-        <div className="flex justify-between items-center px-4 sm:px-6 py-3.5 sm:py-4 pt-safe bg-white/40 border-b border-amber-600/15 shrink-0">
-          <h2 className="m-0 text-lg sm:text-xl font-bold text-amber-900">Nuevo Presupuesto</h2>
+        <div className="flex justify-between items-center px-4 sm:px-6 py-3.5 sm:py-4 pt-safe bg-white/40 border-b border-amber-600/15 shrink-0 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0">
+            <h2 className="m-0 text-lg sm:text-xl font-bold text-amber-900">Nuevo Presupuesto</h2>
+            {canUseAiBuilder && (
+              <div className="inline-flex p-0.5 rounded-xl bg-amber-200/70 border border-amber-300/80 self-start">
+                <button
+                  type="button"
+                  onClick={() => setCreationMode('manual')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    creationMode === 'manual'
+                      ? 'bg-white text-amber-900 shadow-sm'
+                      : 'text-amber-800/80 hover:text-amber-900'
+                  }`}
+                >
+                  <FileText size={13} />
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreationMode('ai')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    creationMode === 'ai'
+                      ? 'bg-violet-600 text-white shadow-sm'
+                      : 'text-amber-900 hover:text-violet-800'
+                  }`}
+                >
+                  <Sparkles size={13} />
+                  Desde Descripción IA
+                </button>
+              </div>
+            )}
+          </div>
           <button 
             type="button"
             onClick={onClose}
-            className="text-amber-700 hover:text-amber-900 p-2 touch-target flex items-center justify-center rounded-xl hover:bg-amber-200/50 transition-colors cursor-pointer"
+            className="text-amber-700 hover:text-amber-900 p-2 touch-target flex items-center justify-center rounded-xl hover:bg-amber-200/50 transition-colors cursor-pointer shrink-0"
             aria-label="Cerrar modal"
           >
             <X size={20} />
           </button>
         </div>
-        
-        {/* Cuerpo del Formulario */}
+
+        {creationMode === 'ai' && canUseAiBuilder ? (
+          <div className="px-4 sm:px-6 py-4 flex-1 min-h-0 flex flex-col overflow-y-auto">
+            <AiScopeBudgetPanel
+              mode="create"
+              budgetSettings={formData}
+              onBudgetNameSuggested={(suggested) =>
+                setFormData((prev) => (prev.name?.trim() ? prev : { ...prev, name: suggested }))
+              }
+              onSuccess={onSuccess}
+              onCancel={onClose}
+            />
+          </div>
+        ) : (
+        /* Cuerpo del Formulario */
         <form onSubmit={handleSubmit} className="px-4 sm:px-6 py-4 flex-1 overflow-y-auto flex flex-col gap-4">
           
           {/* Línea 1: Nombre del Proyecto */}
@@ -292,6 +352,7 @@ export default function CreateBudgetModal({ onClose, onSuccess, onLimitReached }
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>,
     document.body

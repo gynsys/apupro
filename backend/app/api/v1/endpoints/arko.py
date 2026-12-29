@@ -699,6 +699,7 @@ DEFAULT_SITE_CONFIG = {
     "showControlObraButton": True,
     "showBudgetReviewButton": False,
     "showComputosButton": False,
+    "showAiBudgetBuilder": False,
     "branding": {
         "primaryColor": "#0a4275",
         "secondaryColor": "#27ae60"

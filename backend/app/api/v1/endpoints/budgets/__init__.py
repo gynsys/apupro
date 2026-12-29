@@ -5,6 +5,7 @@ sync, export, backup, and sharing routes.
 """
 from fastapi import APIRouter
 
+from .ai_scope import router as ai_scope_router
 from .apu_components import router as apu_components_router
 from .backup import router as backup_router
 from .core import router as core_router
@@ -19,6 +20,7 @@ router = APIRouter()
 
 # Incluir subrouters en orden de especificidad de ruta
 router.include_router(share_router)
+router.include_router(ai_scope_router)
 router.include_router(backup_router)
 router.include_router(export_router)
 router.include_router(sync_router)

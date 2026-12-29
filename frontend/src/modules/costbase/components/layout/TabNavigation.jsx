@@ -25,6 +25,7 @@ const TabNavigation = ({
   onToggleControlObraButton,
   onToggleBudgetReviewButton,
   onToggleComputosButton,
+  onToggleAiBudgetBuilder,
   onlyCoded,
   onToggleOnlyCoded,
   onToggleCategory,
@@ -198,6 +199,7 @@ const TabNavigation = ({
         onToggleControlObraButton={onToggleControlObraButton}
         onToggleBudgetReviewButton={onToggleBudgetReviewButton}
         onToggleComputosButton={onToggleComputosButton}
+        onToggleAiBudgetBuilder={onToggleAiBudgetBuilder}
         onlyCoded={onlyCoded}
         onToggleOnlyCoded={onToggleOnlyCoded}
         onToggleCategory={onToggleCategory}
