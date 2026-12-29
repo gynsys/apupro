@@ -10,11 +10,12 @@ Public API:
     invalidate_llm_cache()           -> None
 """
 import json
-import re
-import time
 import logging
-from typing import List, Optional
+import re
+import threading
+import time
 from datetime import datetime, timedelta
+from typing import Dict, List, Optional
 
 try:
     import google.generativeai as genai  # kept for now, SDK updated via requirements
@@ -45,6 +46,54 @@ _cache: Optional[List[LLMProvider]] = None
 _cache_use_case: Optional[str] = None
 _cache_expiry: Optional[datetime] = None
 _CACHE_TTL_MINUTES = 5
+
+_cooldown_lock = threading.Lock()
+_provider_cooldown_until: Dict[int, datetime] = {}
+
+
+def _ordered_available_providers(providers: List[LLMProvider]) -> List[LLMProvider]:
+    """Filtra proveedores en enfriamiento manteniendo el orden de prioridad; si todos lo están, devuelve todos."""
+    now = datetime.utcnow()
+    with _cooldown_lock:
+        active = [
+            p for p in providers
+            if p.id not in _provider_cooldown_until or now >= _provider_cooldown_until[p.id]
+        ]
+        if active:
+            return active
+    return list(providers)
+
+
+def _clear_provider_cooldown(provider: LLMProvider) -> None:
+    if getattr(provider, "id", None) is None:
+        return
+    with _cooldown_lock:
+        _provider_cooldown_until.pop(provider.id, None)
+
+
+def _record_provider_failure(provider: LLMProvider, exc: Exception) -> None:
+    """Pone en enfriamiento temporal al proveedor cuando falla por saldo/cuota/rate-limit para saltar al siguiente."""
+    if getattr(provider, "id", None) is None:
+        return
+    err_lower = str(exc or "").lower()
+    cooldown_secs = 0
+    if any(tok in err_lower for tok in ("402", "payment required", "insufficient", "quota", "resource_exhausted", "401", "403", "api key not valid")):
+        cooldown_secs = 600
+    elif any(tok in err_lower for tok in ("429", "rate limit", "too many requests", "503", "unavailable")):
+        cooldown_secs = 90
+    elif any(tok in err_lower for tok in ("timed out", "timeout")):
+        cooldown_secs = 120
+
+    if cooldown_secs > 0:
+        until = datetime.utcnow() + timedelta(seconds=cooldown_secs)
+        with _cooldown_lock:
+            _provider_cooldown_until[provider.id] = until
+        logger.warning(
+            "[LLM] '%s' (priority=%s) en enfriamiento por %ds tras error; las próximas llamadas saltarán directo a la siguiente prioridad.",
+            provider.display_name,
+            provider.priority,
+            cooldown_secs,
+        )
 
 
 def _load_providers(use_case: str = "all") -> List[LLMProvider]:
@@ -82,7 +131,9 @@ def invalidate_llm_cache() -> None:
     _cache = None
     _cache_use_case = None
     _cache_expiry = None
-    logger.info("[LLM] Cache invalidated.")
+    with _cooldown_lock:
+        _provider_cooldown_until.clear()
+    logger.info("[LLM] Cache and cooldowns invalidated.")
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +287,7 @@ def call_llm_text(prompt: str, use_case: str = "all", system_prompt: Optional[st
     Generate free-text using the configured LLM providers in priority order.
     Raises ValueError if all providers fail.
     """
-    providers = _load_providers(use_case)
+    providers = _ordered_available_providers(_load_providers(use_case))
     if not providers:
         raise ValueError("No active LLM providers configured. Set them at /admin/llm-providers.")
 
@@ -245,10 +296,12 @@ def call_llm_text(prompt: str, use_case: str = "all", system_prompt: Optional[st
         try:
             logger.info(f"[LLM] Trying '{provider.display_name}' (priority={provider.priority})...")
             result = _dispatch(provider, prompt, expect_json=False, system_prompt=system_prompt)
+            _clear_provider_cooldown(provider)
             logger.info(f"[LLM] '{provider.display_name}' succeeded.")
             return result
         except Exception as e:
             logger.warning(f"[LLM] '{provider.display_name}' failed: {e}")
+            _record_provider_failure(provider, e)
             last_error = e
 
     raise ValueError(
@@ -262,7 +315,7 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
     Generate and parse JSON using the configured LLM providers in priority order.
     Raises ValueError if all providers fail or no valid JSON is returned.
     """
-    providers = _load_providers(use_case)
+    providers = _ordered_available_providers(_load_providers(use_case))
     if not providers:
         raise ValueError("No active LLM providers configured. Set them at /admin/llm-providers.")
 
@@ -284,6 +337,7 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
                     logger.debug(f"[LLM] '{provider.display_name}' returned double-encoded JSON, re-parsing...")
                     data = json.loads(data)
                 if isinstance(data, (dict, list)):
+                    _clear_provider_cooldown(provider)
                     logger.info(f"[LLM] '{provider.display_name}' succeeded (direct JSON).")
                     return data
                 raise ValueError(f"JSON parsed to unexpected type: {type(data).__name__}")
@@ -298,6 +352,7 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
                     if isinstance(data, str):
                         data = json.loads(data)
                     if isinstance(data, (dict, list)):
+                        _clear_provider_cooldown(provider)
                         logger.info(f"[LLM] '{provider.display_name}' succeeded (extracted JSON object).")
                         return data
                 except json.JSONDecodeError:
@@ -309,6 +364,7 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
                 try:
                     data = json.loads(json_arr_match.group(1))
                     if isinstance(data, (dict, list)):
+                        _clear_provider_cooldown(provider)
                         logger.info(f"[LLM] '{provider.display_name}' succeeded (extracted JSON array).")
                         return data
                 except json.JSONDecodeError:
@@ -319,6 +375,7 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
 
         except Exception as e:
             logger.warning(f"[LLM] '{provider.display_name}' failed: {e}")
+            _record_provider_failure(provider, e)
             last_error = e
 
     raise ValueError(
