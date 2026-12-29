@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { FaTools, FaFileUpload } from 'react-icons/fa';
 import { AuthContext } from '../../context/AuthContext';
+import { SiteConfigContext } from '../../App';
 import LoginModal from '../landing/LoginModal';
 import RegisterModal from '../landing/RegisterModal';
 import SubscriptionRequestModal from '../SubscriptionRequestModal';
@@ -34,6 +35,13 @@ export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, logout, checkAuth, authModalMode, openAuthModal, closeAuthModal } = useContext(AuthContext);
+  const siteConfig = useContext(SiteConfigContext)?.config || window.ARKO_SITE_CONFIG || {};
+  const isSuperAdmin =
+    user?.is_superadmin === true ||
+    user?.email === 'admin@arko360.net' ||
+    user?.role === 'superadmin' ||
+    user?.is_admin === true;
+  const canSeeBudgetReview = isSuperAdmin || siteConfig?.showBudgetReviewButton === true;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileBottomNavOpen, setMobileBottomNavOpen] = useState(false);
   const isCostbaseViewer =
@@ -82,7 +90,7 @@ export default function AppLayout() {
 
   // Extend NAV_ITEMS conditionally based on admin status
   const getNavItems = () => {
-    let items = [...NAV_ITEMS];
+    let items = NAV_ITEMS.filter((item) => item.href !== '/budget-review' || canSeeBudgetReview);
     if (user?.email === 'admin@arko360.net') {
       items.push({ name: 'Mantenimiento BD', href: '/catalogo/admin-db', altHrefs: ['/costbase/admin-db', '/cost360/admin-db'], Icon: FaTools });
     }

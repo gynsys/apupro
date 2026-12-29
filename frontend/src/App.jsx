@@ -1,6 +1,6 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useContext, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext.jsx';
+import { AuthProvider, AuthContext } from './context/AuthContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import BudgetHomePage from './pages/admin/BudgetHomePage.jsx';
 import BudgetWorksheetPage from './pages/admin/BudgetWorksheetPage.jsx';
@@ -27,6 +27,21 @@ const AdminDatabasePage = lazy(() => import('./modules/costbase/pages/AdminDatab
 const MarketAdminPage = lazy(() => import('./modules/market/pages/MarketAdminPage.jsx'));
 
 export const SiteConfigContext = React.createContext(null);
+
+function BudgetReviewGuard() {
+  const { user } = useContext(AuthContext) || {};
+  const { config } = useContext(SiteConfigContext) || {};
+  const isSuperAdmin =
+    user?.is_superadmin === true ||
+    user?.email === 'admin@arko360.net' ||
+    user?.role === 'superadmin' ||
+    user?.is_admin === true;
+
+  if (isSuperAdmin || config?.showBudgetReviewButton === true) {
+    return <BudgetReviewPage />;
+  }
+  return <Navigate to="/budgets" replace />;
+}
 
 function App() {
   const [config, setConfig] = useState({
@@ -224,7 +239,7 @@ function App() {
                       </ProtectedRoute>
                     }
                   >
-                    <Route index element={<BudgetReviewPage />} />
+                    <Route index element={<BudgetReviewGuard />} />
                   </Route>
 
                   {/* Rutas retrocompatibles usando el slug */}

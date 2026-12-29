@@ -50,6 +50,15 @@ export const useAdminConfig = () => {
     );
   }, [updateConfigFields]);
 
+  const toggleBudgetReviewButton = useCallback(async (isVisible) => {
+    return updateConfigFields(
+      { showBudgetReviewButton: Boolean(isVisible) },
+      isVisible
+        ? 'Revisor de Presupuestos ACTIVADO al público'
+        : 'Revisor de Presupuestos restringido a SUPER ADMIN'
+    );
+  }, [updateConfigFields]);
+
   const toggleCategory = useCallback(async (code, isVisible) => {
     const hiddenCategories = config?.hiddenCategories || [];
     let newHidden = [...hiddenCategories];
@@ -72,6 +81,7 @@ export const useAdminConfig = () => {
     config,
     toggleGlobalCoded,
     toggleControlObraButton,
+    toggleBudgetReviewButton,
     toggleCategory,
   };
 };

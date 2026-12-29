@@ -1,7 +1,6 @@
 import React from "react";
-import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useVideoConfig } from "remotion";
-import { TransitionSeries } from "@remotion/transitions";
-import { fade } from "@remotion/transitions/fade";
+import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { springTiming, TransitionSeries } from "@remotion/transitions";
 import { slide } from "@remotion/transitions/slide";
 import {
   Activity,
@@ -14,11 +13,11 @@ import {
 import {
   calcReelTotalFrames,
   ReelAudio,
-  reelTransitionTiming,
   reveal,
   useSceneFrame,
 } from "./components/ReelBase";
 import { BODY_FONT, DISPLAY_FONT } from "./fonts";
+import wordTimings from "./endoWordTimings.json";
 
 const BURGUNDY = "#8E1B42";
 const BURGUNDY_LIGHT = "#C24B72";
@@ -28,19 +27,23 @@ const CHARCOAL = "#1F1F1F";
 const MUTED = "#6B6661";
 const NEUTRAL_BAR = "#C4BDB7";
 
-const D_INTRO = 330;
-const D_SAMPLE = 255;
-const D_CHART = 400;
-const D_INSIGHT = 430;
-const D_CTA = 285;
+const ENDO_TRANSITION_FRAMES = 18;
+const endoTransitionTiming = springTiming({
+  config: { damping: 200 },
+  durationInFrames: ENDO_TRANSITION_FRAMES,
+  durationRestThreshold: 0.001,
+});
 
-export const ENDO_STATS_TOTAL_FRAMES = calcReelTotalFrames([
-  D_INTRO,
-  D_SAMPLE,
-  D_CHART,
-  D_INSIGHT,
-  D_CTA,
-]);
+const D_INTRO = 300;
+const D_SAMPLE = 210;
+const D_CHART = 350;
+const D_INSIGHT = 460;
+const D_CTA = 290;
+
+export const ENDO_STATS_TOTAL_FRAMES = calcReelTotalFrames(
+  [D_INTRO, D_SAMPLE, D_CHART, D_INSIGHT, D_CTA],
+  ENDO_TRANSITION_FRAMES
+);
 
 /** Fondo marfil editorial con sutil textura médica-editorial en tonos borgoña/rosa. */
 const EditorialCanvas: React.FC<{ readonly children: React.ReactNode }> = ({ children }) => (
@@ -61,15 +64,17 @@ type WordToken = {
   readonly color?: string;
 };
 
-/** Revela texto palabra por palabra sincronizado con un rango de frames de narración. */
+/** Revela texto palabra por palabra usando timestamps reales de edge-tts o un rango de frames. */
 const WordReveal: React.FC<{
   readonly tokens: readonly WordToken[];
   readonly startFrame: number;
   readonly endFrame: number;
+  readonly timingsMs?: readonly { readonly s: number }[];
+  readonly audioOffsetFrames?: number;
   readonly style?: React.CSSProperties;
   readonly gap?: string;
-}> = ({ tokens, startFrame, endFrame, style, gap = "0 10px" }) => {
-  const frame = useSceneFrame();
+}> = ({ tokens, startFrame, endFrame, timingsMs, audioOffsetFrames = 18, style, gap = "0 10px" }) => {
+  const frame = useCurrentFrame();
   const count = Math.max(1, tokens.length);
   const span = Math.max(12, endFrame - startFrame);
 
@@ -84,12 +89,17 @@ const WordReveal: React.FC<{
       }}
     >
       {tokens.map((tok, idx) => {
-        const wStart = startFrame + (idx / count) * span;
-        const op = interpolate(frame, [wStart, wStart + 7], [0, 1], {
+        const ms = timingsMs && timingsMs.length > 0
+          ? timingsMs[Math.min(idx, timingsMs.length - 1)].s
+          : null;
+        const wStart = ms !== null
+          ? audioOffsetFrames + (ms / 1000) * 30 - 2
+          : startFrame + (idx / count) * span;
+        const op = interpolate(frame, [wStart, wStart + 5], [0, 1], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
-        const y = interpolate(frame, [wStart, wStart + 7], [10, 0], {
+        const y = interpolate(frame, [wStart, wStart + 5], [8, 0], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
           easing: Easing.out(Easing.cubic),
@@ -258,8 +268,8 @@ const INTRO_TITLE_TOKENS: readonly WordToken[] = [
 ];
 
 const INTRO_SUB_TOKENS = toTokens(
-  "Analizamos los resultados reales de las mujeres que completaron nuestro test de coincidencia de síntomas con endometriosis en nuestro bot.",
-  ["resultados", "reales", "endometriosis", "bot"],
+  "Analizamos las respuestas de quienes realizaron nuestro test orientativo de síntomas en el bot.",
+  ["respuestas", "test", "orientativo", "síntomas", "bot"],
   BURGUNDY
 );
 
@@ -268,63 +278,126 @@ const IntroScene: React.FC = () => {
 
   return (
     <EditorialCanvas>
-      <AbsoluteFill
-        style={{
-          padding: "130px 80px",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 38,
-          textAlign: "center",
-          fontFamily: BODY_FONT,
-        }}
-      >
-        <MonogramHeader animated />
-
+      <AbsoluteFill style={{ fontFamily: BODY_FONT }}>
+        {/* Encabezado arriba */}
         <div
           style={{
-            ...reveal(frame, 62, 18),
-            background: BLUSH,
-            color: BURGUNDY,
-            borderRadius: 999,
-            padding: "10px 26px",
-            fontSize: 19,
-            fontWeight: 800,
-            letterSpacing: 1.5,
+            position: "absolute",
+            top: 95,
+            left: 0,
+            right: 0,
+            display: "flex",
+            justifyContent: "center",
+            zIndex: 3,
           }}
         >
-          RESULTADOS REALES · TEST DE ENDOMETRIOSIS
+          <MonogramHeader animated />
         </div>
 
-        <WordReveal
-          tokens={INTRO_TITLE_TOKENS}
-          startFrame={32}
-          endFrame={112}
-          gap="0 18px"
+        {/* Retrato grande a la derecha con fondo transparente */}
+        <div
           style={{
-            fontFamily: "Georgia, 'Times New Roman', serif",
-            fontSize: 74,
-            fontWeight: 700,
-            lineHeight: 1.08,
-            color: CHARCOAL,
-            maxWidth: 900,
+            ...reveal(frame, 12, 20, 20),
+            position: "absolute",
+            right: -30,
+            top: 320,
+            width: 680,
+            height: 940,
+            overflow: "hidden",
+            zIndex: 1,
           }}
-        />
+        >
+          <Img
+            src={staticFile("dra-mariel-intro.png")}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition: "center 10%",
+              transform: "scale(1.14)",
+              transformOrigin: "center 20%",
+              display: "block",
+            }}
+          />
+        </div>
 
-        <WordReveal
-          tokens={INTRO_SUB_TOKENS}
-          startFrame={120}
-          endFrame={276}
-          gap="0 9px"
+        {/* Bloque de texto a la izquierda, más abajo y con doble interlineado */}
+        <div
           style={{
-            color: MUTED,
-            fontSize: 30,
-            lineHeight: 1.4,
-            maxWidth: 820,
-            fontWeight: 500,
+            position: "absolute",
+            left: 68,
+            top: 590,
+            width: 470,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            textAlign: "left",
+            gap: 26,
+            zIndex: 2,
           }}
-        />
+        >
+          <div
+            style={{
+              ...reveal(frame, 58, 18),
+              background: BLUSH,
+              color: BURGUNDY,
+              borderRadius: 999,
+              padding: "10px 22px",
+              fontSize: 17,
+              fontWeight: 800,
+              letterSpacing: 1.3,
+            }}
+          >
+            TEST ORIENTATIVO · @DRAENDOG
+          </div>
+
+          <WordReveal
+            tokens={INTRO_TITLE_TOKENS}
+            startFrame={18}
+            endFrame={80}
+            timingsMs={wordTimings.timings.intro.slice(0, 6)}
+            audioOffsetFrames={16}
+            gap="20px 14px"
+            style={{
+              justifyContent: "flex-start",
+              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontSize: 64,
+              fontWeight: 700,
+              lineHeight: 1.22,
+              color: CHARCOAL,
+            }}
+          />
+        </div>
+
+        {/* Subtítulo inferior sincronizado */}
+        <div
+          style={{
+            position: "absolute",
+            left: 72,
+            right: 72,
+            top: 1320,
+            display: "flex",
+            justifyContent: "center",
+            textAlign: "center",
+            zIndex: 2,
+          }}
+        >
+          <WordReveal
+            tokens={INTRO_SUB_TOKENS}
+            startFrame={115}
+            endFrame={265}
+            timingsMs={wordTimings.timings.intro.slice(6)}
+            audioOffsetFrames={16}
+            gap="0 10px"
+            style={{
+              color: MUTED,
+              fontSize: 30,
+              lineHeight: 1.4,
+              maxWidth: 900,
+              fontWeight: 500,
+            }}
+          />
+        </div>
       </AbsoluteFill>
     </EditorialCanvas>
   );
@@ -337,10 +410,10 @@ const BOT_ANSWERS: readonly boolean[] = [
 const SampleScene: React.FC = () => {
   const frame = useSceneFrame();
   const count = Math.round(
-    interpolate(frame, [16, 120], [0, 149], {
+    interpolate(frame, [16, 95], [115, 149], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
-      easing: Easing.out(Easing.cubic),
+      easing: Easing.out(Easing.quad),
     })
   );
   const answeredCount = Math.min(
@@ -383,7 +456,7 @@ const SampleScene: React.FC = () => {
             letterSpacing: 1.5,
           }}
         >
-          <ClipboardCheck size={26} /> MUESTRA CLÍNICA REAL
+          <ClipboardCheck size={26} /> CONSULTAS EN NUESTRO BOT
         </div>
 
         <div
@@ -432,8 +505,10 @@ const SampleScene: React.FC = () => {
               ["10", "preguntas", "clínicas"],
               CHARCOAL
             )}
-            startFrame={32}
-            endFrame={172}
+            startFrame={24}
+            endFrame={170}
+            timingsMs={wordTimings.timings.sample}
+            audioOffsetFrames={18}
             gap="0 7px"
             style={{ color: MUTED, fontSize: 24, lineHeight: 1.38, maxWidth: 820 }}
           />
@@ -709,12 +784,14 @@ const InsightScene: React.FC = () => {
           </div>
           <WordReveal
             tokens={toTokens(
-              "Presentaron coincidencia Alta o Moderada de síntomas compatibles con endometriosis como dolor pélvico, dismenorrea, dispareunia, dolor al evacuar y fatiga.",
+              "Entre quienes consultaron por síntomas, presentaron coincidencia Alta o Moderada: dolor pélvico, dismenorrea, dispareunia, dolor al evacuar y fatiga.",
               ["alta", "moderada", "dolor", "pélvico", "dismenorrea", "dispareunia", "evacuar", "fatiga"],
               "#FFFFFF"
             )}
-            startFrame={35}
-            endFrame={220}
+            startFrame={20}
+            endFrame={290}
+            timingsMs={wordTimings.timings.insight.slice(0, 24)}
+            audioOffsetFrames={18}
             gap="0 8px"
             style={{ fontSize: 24, lineHeight: 1.4, marginTop: 14, color: "#FFFFFF" }}
           />
@@ -722,7 +799,7 @@ const InsightScene: React.FC = () => {
 
         <div
           style={{
-            ...reveal(frame, 200, 20, 22),
+            ...reveal(frame, 305, 18, 22),
             background: "#FFFFFF",
             borderRadius: 24,
             padding: "36px 36px",
@@ -738,18 +815,23 @@ const InsightScene: React.FC = () => {
           <Activity size={42} color={BURGUNDY} style={{ flexShrink: 0 }} />
           <WordReveal
             tokens={toTokens(
-              "El dolor que interfiere con tu vida no es normal. Un test orientativo es el primer paso; el diagnóstico requiere evaluación especializada y mapeo ecográfico.",
+              "El dolor que interfiere con tu vida no es normal. Un test orientativo refleja solo a quienes consultan por síntomas y requiere evaluación especializada y mapeo ecográfico.",
               ["no", "es", "normal", "evaluación", "especializada", "mapeo", "ecográfico"],
               BURGUNDY
             )}
-            startFrame={225}
-            endFrame={375}
+            startFrame={330}
+            endFrame={435}
+            timingsMs={[
+              ...wordTimings.timings.insight.slice(24),
+              ...Array.from({ length: 16 }, (_, k) => ({ s: 12650 + k * 90 })),
+            ]}
+            audioOffsetFrames={18}
             gap="0 8px"
             style={{
               justifyContent: "flex-start",
               color: CHARCOAL,
-              fontSize: 30,
-              lineHeight: 1.4,
+              fontSize: 28,
+              lineHeight: 1.38,
               fontWeight: 600,
             }}
           />
@@ -769,7 +851,7 @@ const CtaScene: React.FC = () => {
     <EditorialCanvas>
       <AbsoluteFill
         style={{
-          padding: "90px 80px",
+          padding: "70px 80px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -786,19 +868,23 @@ const CtaScene: React.FC = () => {
         <div
           style={{
             ...reveal(frame, 8, 18, 22),
-            height: 360,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            width: 520,
+            height: 660,
+            overflow: "hidden",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 72% 72% at 50% 48%, black 42%, transparent 96%)",
+            maskImage:
+              "radial-gradient(ellipse 72% 72% at 50% 48%, black 42%, transparent 96%)",
           }}
         >
           <Img
-            src={staticFile("dra-mariel-cutout.png")}
+            src={staticFile("dra-mariel-portrait.jpg")}
             style={{
+              width: "100%",
               height: "100%",
-              width: "auto",
-              objectFit: "contain",
-              filter: "drop-shadow(0 18px 36px rgba(142,27,66,0.18))",
+              objectFit: "cover",
+              objectPosition: "center 18%",
+              display: "block",
             }}
           />
         </div>
@@ -884,14 +970,17 @@ export const EndometriosisStatsVideo: React.FC = () => (
       <TransitionSeries.Sequence durationInFrames={D_INTRO} name="Apertura Dra. Mariel">
         <IntroScene />
       </TransitionSeries.Sequence>
-      <TransitionSeries.Transition presentation={fade()} timing={reelTransitionTiming} />
+      <TransitionSeries.Transition
+        presentation={slide({ direction: "from-right" })}
+        timing={endoTransitionTiming}
+      />
 
       <TransitionSeries.Sequence durationInFrames={D_SAMPLE} name="149 Evaluadas">
         <SampleScene />
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition
         presentation={slide({ direction: "from-right" })}
-        timing={reelTransitionTiming}
+        timing={endoTransitionTiming}
       />
 
       <TransitionSeries.Sequence durationInFrames={D_CHART} name="Gráfica Resultados">
@@ -899,13 +988,16 @@ export const EndometriosisStatsVideo: React.FC = () => (
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition
         presentation={slide({ direction: "from-right" })}
-        timing={reelTransitionTiming}
+        timing={endoTransitionTiming}
       />
 
       <TransitionSeries.Sequence durationInFrames={D_INSIGHT} name="Dato Clave 92.6%">
         <InsightScene />
       </TransitionSeries.Sequence>
-      <TransitionSeries.Transition presentation={fade()} timing={reelTransitionTiming} />
+      <TransitionSeries.Transition
+        presentation={slide({ direction: "from-right" })}
+        timing={endoTransitionTiming}
+      />
 
       <TransitionSeries.Sequence durationInFrames={D_CTA} name="CTA @draendog">
         <CtaScene />
@@ -915,17 +1007,17 @@ export const EndometriosisStatsVideo: React.FC = () => (
     <ReelAudio
       musicVolume={0.18}
       narrations={[
-        { name: "Narración 01 Intro", src: "audio/narration-endo/01_intro.mp3", from: 16, durationInFrames: 278 },
-        { name: "Narración 02 Muestra", src: "audio/narration-endo/02_sample.mp3", from: 312, durationInFrames: 186 },
-        { name: "Narración 03 Gráfica", src: "audio/narration-endo/03_chart.mp3", from: 532, durationInFrames: 339 },
-        { name: "Narración 04 Dato", src: "audio/narration-endo/04_insight.mp3", from: 896, durationInFrames: 370 },
-        { name: "Narración 05 CTA", src: "audio/narration-endo/05_cta.mp3", from: 1288, durationInFrames: 248 },
+        { name: "Narración 01 Intro", src: "audio/narration-endo/01_intro.mp3", from: 16, durationInFrames: 262 },
+        { name: "Narración 02 Muestra", src: "audio/narration-endo/02_sample.mp3", from: 300, durationInFrames: 165 },
+        { name: "Narración 03 Gráfica", src: "audio/narration-endo/03_chart.mp3", from: 492, durationInFrames: 304 },
+        { name: "Narración 04 Dato", src: "audio/narration-endo/04_insight.mp3", from: 824, durationInFrames: 414 },
+        { name: "Narración 05 CTA", src: "audio/narration-endo/05_cta.mp3", from: 1266, durationInFrames: 255 },
       ]}
       chimes={[
-        { name: "Chime 149", src: "sfx-chime.wav", from: 370, durationInFrames: 18, volume: 0.28 },
-        { name: "Chime Gráfica", src: "sfx-chime.wav", from: 680, durationInFrames: 18, volume: 0.3 },
-        { name: "Chime 92.6%", src: "sfx-chime.wav", from: 930, durationInFrames: 18, volume: 0.32 },
-        { name: "Chime CTA", src: "sfx-chime.wav", from: 1305, durationInFrames: 18, volume: 0.34 },
+        { name: "Chime 149", src: "sfx-chime.wav", from: 350, durationInFrames: 18, volume: 0.28 },
+        { name: "Chime Gráfica", src: "sfx-chime.wav", from: 635, durationInFrames: 18, volume: 0.3 },
+        { name: "Chime 92.6%", src: "sfx-chime.wav", from: 845, durationInFrames: 18, volume: 0.32 },
+        { name: "Chime CTA", src: "sfx-chime.wav", from: 1280, durationInFrames: 18, volume: 0.34 },
       ]}
     />
   </AbsoluteFill>
