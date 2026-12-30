@@ -40,7 +40,11 @@ from app.services.ai_apu_service_v4 import generate_apu_v4
 from app.services.budget_import.extractors import _normalize_unit
 from app.services.budget_import.matching import find_candidates, refine_with_llm
 from app.services.budget_postprocessor import is_labor_only_activity
-from app.services.constructive_kits import KIT_CATALOG_PROMPT_GUIDE, expand_detected_kits
+from app.services.constructive_kits import (
+    KIT_CATALOG_PROMPT_GUIDE,
+    build_kit_prompt_guide,
+    expand_detected_kits,
+)
 from app.services.llm_router import call_llm_json
 
 _SAFE_SCHEMA_RE = re.compile(r"^[a-zA-Z0-9_]+$")
@@ -212,6 +216,7 @@ def decompose_scope_with_llm(
     prompt: str,
     work_type: str = "auto",
     include_complementary: bool = True,
+    db: Optional[Session] = None,
 ) -> Dict[str, Any]:
     """Descompone una descripción de obra usando kits constructivos COVENIN + partidas libres."""
     clean_prompt = (prompt or "").strip()
@@ -248,11 +253,13 @@ def decompose_scope_with_llm(
         "NUNCA inventes códigos COVENIN ni precios. Responde SIEMPRE en JSON válido."
     )
 
+    kit_guide = build_kit_prompt_guide(db=db) if db is not None else KIT_CATALOG_PROMPT_GUIDE
+
     llm_prompt = f"""DESCRIPCIÓN DE LA OBRA SOLICITADA POR EL USUARIO:
 "{clean_prompt}"
 
 CATÁLOGO OFICIAL DE KITS CONSTRUCTIVOS DISPONIBLES (ÚSALOS SIEMPRE QUE APLIQUEN):
-{KIT_CATALOG_PROMPT_GUIDE}
+{kit_guide}
 
 REGLAS TÉCNICAS:
 1. {wt_hint}
@@ -316,6 +323,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         raw_kits,
         work_type=effective_wt,
         include_complementary=include_complementary,
+        db=db,
     )
     merged_chapters = _merge_kit_and_free_chapters(kit_chapters, raw_chapters)
     if not merged_chapters:
@@ -385,6 +393,7 @@ def preview_ai_scope_budget(
         prompt=prompt,
         work_type=work_type,
         include_complementary=include_complementary,
+        db=db,
     )
     effective_wt = decomposed["effective_work_type"]
 

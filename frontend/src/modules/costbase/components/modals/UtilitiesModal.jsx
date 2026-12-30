@@ -37,6 +37,7 @@ import {
   clearDebugDirectoryHandle 
 } from '../../../../utils/debugStorage';
 import CategoryManager from '../CategoryManager';
+import ConstructiveKitsManagerModal from './ConstructiveKitsManagerModal';
 
 export default function UtilitiesModal({
   isOpen,
@@ -58,6 +59,7 @@ export default function UtilitiesModal({
   const [debugDirName, setDebugDirName] = useState(null);
   const [isFSSupported, setIsFSSupported] = useState(false);
   const [isUpdatingRAG, setIsUpdatingRAG] = useState(false);
+  const [showKitsManager, setShowKitsManager] = useState(false);
   const [healthData, setHealthData] = useState(null);
   const [loadingHealth, setLoadingHealth] = useState(false);
   const [healthError, setHealthError] = useState(null);
@@ -617,7 +619,32 @@ export default function UtilitiesModal({
                 />
               </button>
             </div>
+
+            {/* Acceso al Catálogo Administrable de Kits Constructivos */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+              <div>
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-violet-600" />
+                  Kits Constructivos COVENIN (50)
+                </span>
+                <span className="text-[11px] text-slate-500 block mt-0.5">
+                  Edita las partidas acopladas, fórmulas geométricas y códigos preferidos de BD
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKitsManager(true)}
+                className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+              >
+                Administrar Kits
+              </button>
+            </div>
           </div>
+
+          <ConstructiveKitsManagerModal
+            isOpen={showKitsManager}
+            onClose={() => setShowKitsManager(false)}
+          />
 
           {/* SECCIÓN 3: Configuración y Límites de Bases de Datos */}
           <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">

@@ -1116,5 +1116,62 @@ export const budgetService = {
       throw new Error(errorData.detail || 'Error al crear el presupuesto con IA');
     }
     return response.json();
+  },
+
+  listConstructiveKits: async () => {
+    const response = await fetch(`${API_URL}/budgets/ai-scope/kits`, {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al cargar los kits constructivos');
+    }
+    return response.json();
+  },
+
+  saveConstructiveKit: async (kitId, payload, isNew = false) => {
+    const url = isNew
+      ? `${API_URL}/budgets/ai-scope/kits`
+      : `${API_URL}/budgets/ai-scope/kits/${encodeURIComponent(kitId)}`;
+    const response = await fetch(url, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al guardar el kit constructivo');
+    }
+    return response.json();
+  },
+
+  deleteConstructiveKit: async (kitId) => {
+    const response = await fetch(`${API_URL}/budgets/ai-scope/kits/${encodeURIComponent(kitId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al eliminar el kit');
+    }
+    return response.json();
+  },
+
+  testConstructiveKit: async (kitId, payload = {}) => {
+    const response = await fetch(`${API_URL}/budgets/ai-scope/kits/${encodeURIComponent(kitId)}/test`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al probar el kit en catálogo');
+    }
+    return response.json();
   }
 };

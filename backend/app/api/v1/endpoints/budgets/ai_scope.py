@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy import text as sa_text
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.arko import get_current_arko_admin, get_site_config
@@ -11,7 +12,19 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.db.base import get_db
 from app.db.models.arko import ArkoAdmin
-from app.services.ai_scope_builder import commit_ai_scope_budget, preview_ai_scope_budget
+from app.db.models.constructive_kit import ConstructiveKit
+from app.services.ai_scope_builder import (
+    _fetch_catalog_items,
+    commit_ai_scope_budget,
+    preview_ai_scope_budget,
+    resolve_catalog_schema,
+)
+from app.services.budget_import.matching import find_candidates
+from app.services.constructive_kits import (
+    expand_detected_kits,
+    get_all_kits,
+    invalidate_kits_cache,
+)
 
 router = APIRouter()
 
@@ -118,6 +131,205 @@ def preview_ai_scope(
     except Exception as exc:
         logger.error("Error en preview_ai_scope: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=f"No se pudo analizar el alcance: {exc}") from exc
+
+
+def _require_superadmin_kits(user: ArkoAdmin) -> None:
+    if not _is_superadmin(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="La administración de kits constructivos es exclusiva del Super Administrador.",
+        )
+
+
+class KitItemRuleIn(BaseModel):
+    chapter_code: str = Field(..., min_length=1, max_length=20)
+    chapter_title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=3, max_length=600)
+    unit: str = Field("und", min_length=1, max_length=20)
+    qty_formula: str = Field("1.0", min_length=1, max_length=300)
+    calc_template: str = Field("{qty:.2f}", max_length=300)
+    reason: str = Field("", max_length=240)
+    preferred_codes: List[str] = Field(default_factory=list)
+    condition: str = Field("always", max_length=200)
+    is_complementary: bool = False
+    quantity_estimated_if_default: bool = True
+
+
+class ConstructiveKitCreateIn(BaseModel):
+    kit_id: str = Field(..., min_length=2, max_length=80, pattern="^[a-z0-9_]+$")
+    name: str = Field(..., min_length=2, max_length=160)
+    category: str = Field("Estructura", min_length=2, max_length=80)
+    sheet_name: Optional[str] = Field(None, max_length=31)
+    description: str = ""
+    is_active: bool = True
+    sort_order: int = 100
+    default_params: Dict[str, Any] = Field(default_factory=dict)
+    items_template: List[KitItemRuleIn] = Field(default_factory=list)
+
+
+class ConstructiveKitUpdateIn(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=160)
+    category: Optional[str] = Field(None, min_length=2, max_length=80)
+    sheet_name: Optional[str] = Field(None, max_length=31)
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+    sort_order: Optional[int] = None
+    default_params: Optional[Dict[str, Any]] = None
+    items_template: Optional[List[KitItemRuleIn]] = None
+
+
+class ConstructiveKitTestIn(BaseModel):
+    params: Dict[str, Any] = Field(default_factory=dict)
+    work_type: str = Field("rehab", pattern="^(rehab|new)$")
+    include_complementary: bool = True
+    database_id: str = "master"
+
+
+@router.get("/ai-scope/kits")
+def list_constructive_kits(
+    db: Session = Depends(get_db),
+    current_user: ArkoAdmin = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Lista todos los kits constructivos almacenados (solo Super Administrador)."""
+    _require_superadmin_kits(current_user)
+    kits = get_all_kits(db=db, active_only=False)
+    return {"total": len(kits), "kits": kits}
+
+
+@router.post("/ai-scope/kits")
+def create_constructive_kit(
+    payload: ConstructiveKitCreateIn,
+    db: Session = Depends(get_db),
+    current_user: ArkoAdmin = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Crea un nuevo kit constructivo editable en BD (solo Super Administrador)."""
+    _require_superadmin_kits(current_user)
+    get_all_kits(db=db, active_only=False)
+    existing = db.query(ConstructiveKit).filter(ConstructiveKit.kit_id == payload.kit_id).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Ya existe un kit con ID '{payload.kit_id}'.")
+
+    sheet = (payload.sheet_name or payload.kit_id)[:31]
+    row = ConstructiveKit(
+        kit_id=payload.kit_id,
+        name=payload.name.strip(),
+        category=payload.category.strip(),
+        sheet_name=sheet,
+        description=payload.description.strip(),
+        is_active=payload.is_active,
+        sort_order=payload.sort_order,
+        default_params=payload.default_params,
+        items_template=[it.model_dump() for it in payload.items_template],
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    invalidate_kits_cache()
+    return {"status": "created", "kit_id": row.kit_id, "id": row.id}
+
+
+@router.put("/ai-scope/kits/{kit_id}")
+def update_constructive_kit(
+    kit_id: str,
+    payload: ConstructiveKitUpdateIn,
+    db: Session = Depends(get_db),
+    current_user: ArkoAdmin = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Actualiza un kit constructivo existente (solo Super Administrador)."""
+    _require_superadmin_kits(current_user)
+    get_all_kits(db=db, active_only=False)
+    row = db.query(ConstructiveKit).filter(ConstructiveKit.kit_id == kit_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Kit '{kit_id}' no encontrado.")
+
+    data = payload.model_dump(exclude_unset=True)
+    if "items_template" in data and data["items_template"] is not None:
+        row.items_template = data["items_template"]
+    for field_name in ("name", "category", "sheet_name", "description", "is_active", "sort_order", "default_params"):
+        if field_name in data and data[field_name] is not None:
+            setattr(row, field_name, data[field_name])
+
+    db.commit()
+    invalidate_kits_cache()
+    return {"status": "updated", "kit_id": row.kit_id}
+
+
+@router.delete("/ai-scope/kits/{kit_id}")
+def delete_constructive_kit(
+    kit_id: str,
+    db: Session = Depends(get_db),
+    current_user: ArkoAdmin = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Elimina un kit constructivo (solo Super Administrador)."""
+    _require_superadmin_kits(current_user)
+    row = db.query(ConstructiveKit).filter(ConstructiveKit.kit_id == kit_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Kit '{kit_id}' no encontrado.")
+    db.delete(row)
+    db.commit()
+    invalidate_kits_cache()
+    return {"status": "deleted", "kit_id": kit_id}
+
+
+@router.post("/ai-scope/kits/{kit_id}/test")
+def test_constructive_kit(
+    kit_id: str,
+    payload: ConstructiveKitTestIn,
+    db: Session = Depends(get_db),
+    current_user: ArkoAdmin = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Prueba la expansión de un kit y su cruce en BD sin consumir cuota LLM."""
+    _require_superadmin_kits(current_user)
+    kits_all = get_all_kits(db=db, active_only=False)
+    target = next((k for k in kits_all if k["kit_id"] == kit_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail=f"Kit '{kit_id}' no encontrado.")
+
+    chapters = expand_detected_kits(
+        [{"kit_id": kit_id, "params": payload.params}],
+        work_type=payload.work_type,
+        include_complementary=payload.include_complementary,
+        db=db,
+    )
+    all_pref = [
+        c
+        for ch in chapters
+        for it in ch["items"]
+        for c in (it.get("preferred_codes") or [])
+    ]
+    resolved_items: List[Dict[str, Any]] = []
+    try:
+        resolve_catalog_schema(db, payload.database_id)
+        pref_map = _fetch_catalog_items(db, all_pref)
+        for ch in chapters:
+            for it in ch["items"]:
+                prefs = it.get("preferred_codes") or []
+                hit = next((pref_map[c] for c in prefs if c in pref_map), None)
+                if not hit:
+                    cands = find_candidates(db, description=it["description"], unit=it["unit"], limit=2)
+                    top = cands[0] if cands and float(cands[0].get("score") or 0) >= 0.65 else None
+                    hit = {
+                        "cod_par": top["cod_par"],
+                        "cov_par": top["cov_par"],
+                        "description": top["description"],
+                        "unit": top["unit"],
+                        "unit_price": 0.0,
+                    } if top else None
+                resolved_items.append({
+                    "chapter_code": ch["chapter_code"],
+                    "origin": "Catálogo BD" if hit else "S/C (Motor V4)",
+                    "code": hit["cod_par"] if hit else "S/C",
+                    "cov_par": hit["cov_par"] if hit else "S/C",
+                    "description": hit["description"] if hit else it["description"],
+                    "unit": hit["unit"] if hit else it["unit"],
+                    "quantity": it["quantity"],
+                    "calculation": it["calculation"],
+                    "unit_price": round(float(hit.get("unit_price") or 0.0), 4) if hit else 0.0,
+                })
+    finally:
+        db.execute(sa_text("SET search_path TO public"))
+
+    return {"kit_id": kit_id, "items": resolved_items}
 
 
 @router.post("/ai-scope/commit")

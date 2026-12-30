@@ -8,6 +8,7 @@ from app.db.models.costbase_database import Cost360Database, CostbaseDatabase
 from app.db.models.strategic_ally import StrategicAlly
 from app.db.models.market import CostMaterialFamily, CostMarketIndicator
 from app.db.models.backup_logs import BackupLog
+from app.db.models.constructive_kit import ConstructiveKit
 from app.db.models.notification import Notification
 from app.modules.control_obra.models import (
     ControlObraAddendum,
@@ -42,6 +43,7 @@ __all__ = [
     "CostMaterialFamily",
     "CostMarketIndicator",
     "BackupLog",
+    "ConstructiveKit",
     "Notification",
     "ControlObraAddendum",
     "ControlObraAudit",
