@@ -40,6 +40,7 @@ from app.services.ai_apu_service_v4 import generate_apu_v4
 from app.services.budget_import.extractors import _normalize_unit
 from app.services.budget_import.matching import find_candidates, refine_with_llm
 from app.services.budget_postprocessor import is_labor_only_activity
+from app.services.constructive_kits import KIT_CATALOG_PROMPT_GUIDE, expand_detected_kits
 from app.services.llm_router import call_llm_json
 
 _SAFE_SCHEMA_RE = re.compile(r"^[a-zA-Z0-9_]+$")
@@ -156,12 +157,63 @@ def _apply_erm_priority(
     return enriched
 
 
+def _merge_kit_and_free_chapters(
+    kit_chapters: List[Dict[str, Any]],
+    free_chapters: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Combina capítulos expandidos desde kits y partidas libres evitando duplicados obvios."""
+    by_code: Dict[str, Dict[str, Any]] = {}
+    existing_tokens: List[Tuple[str, set]] = []
+
+    def _toks(text_val: str) -> set:
+        return {t for t in re.findall(r"[A-Z0-9]+", (text_val or "").upper()) if len(t) > 2}
+
+    for chap in kit_chapters:
+        c_code = str(chap.get("chapter_code") or "E1").strip().upper()[:20]
+        c_title = str(chap.get("chapter_title") or "CAPÍTULO").strip().upper()[:200]
+        bucket = by_code.setdefault(c_code, {"chapter_code": c_code, "chapter_title": c_title, "items": []})
+        for it in (chap.get("items") or []):
+            bucket["items"].append(it)
+            existing_tokens.append((_normalize_unit(it.get("unit")), _toks(str(it.get("description") or ""))))
+
+    for chap in free_chapters:
+        if not isinstance(chap, dict):
+            continue
+        c_code = str(chap.get("chapter_code") or "E4").strip().upper()[:20]
+        c_title = str(chap.get("chapter_title") or "OBRAS COMPLEMENTARIAS").strip().upper()[:200]
+        for it in (chap.get("items") or []):
+            if not isinstance(it, dict):
+                continue
+            desc = str(it.get("description") or "").strip().upper()
+            if len(desc) < 3:
+                continue
+            u_norm = _normalize_unit(it.get("unit"))
+            t_set = _toks(desc)
+            is_dup = False
+            if t_set:
+                for ex_u, ex_t in existing_tokens:
+                    if ex_u == u_norm and ex_t:
+                        overlap = len(t_set & ex_t) / min(len(t_set), len(ex_t))
+                        if overlap >= 0.72:
+                            is_dup = True
+                            break
+            if is_dup:
+                continue
+            bucket = by_code.setdefault(c_code, {"chapter_code": c_code, "chapter_title": c_title, "items": []})
+            bucket["items"].append(it)
+            existing_tokens.append((u_norm, t_set))
+
+    order = ["E1", "E2", "E3", "E4", "E5", "E6", "E8", "E9"]
+    sorted_codes = sorted(by_code.keys(), key=lambda c: (order.index(c) if c in order else 99, c))
+    return [by_code[c] for c in sorted_codes if by_code[c]["items"]]
+
+
 def decompose_scope_with_llm(
     prompt: str,
     work_type: str = "auto",
     include_complementary: bool = True,
 ) -> Dict[str, Any]:
-    """Descompone una descripción de obra en capítulos COVENIN y partidas técnicas."""
+    """Descompone una descripción de obra usando kits constructivos COVENIN + partidas libres."""
     clean_prompt = (prompt or "").strip()
     if len(clean_prompt) < 10:
         raise ValueError("Describe con un poco más de detalle la obra o actividades a presupuestar.")
@@ -190,38 +242,47 @@ def decompose_scope_with_llm(
     )
 
     system_prompt = (
-        "Eres un Ingeniero Civil Ingeniero de Costos venezolano experto en normas COVENIN-MINDUR 2000-2:1999. "
-        "Tu tarea es descomponer la descripción de una obra en capítulos COVENIN y partidas técnicas listas para cruzar contra catálogo. "
+        "Eres un Ingeniero Civil de Costos venezolano experto en normas COVENIN-MINDUR 2000-2:1999. "
+        "Identifica qué Elementos Constructivos del catálogo de Kits aplican y extrae todas sus dimensiones/parámetros con precisión matemática. "
+        "Solo agrega en `chapters` las actividades libres que NO estén cubiertas por un kit. "
         "NUNCA inventes códigos COVENIN ni precios. Responde SIEMPRE en JSON válido."
     )
 
     llm_prompt = f"""DESCRIPCIÓN DE LA OBRA SOLICITADA POR EL USUARIO:
 "{clean_prompt}"
 
+CATÁLOGO OFICIAL DE KITS CONSTRUCTIVOS DISPONIBLES (ÚSALOS SIEMPRE QUE APLIQUEN):
+{KIT_CATALOG_PROMPT_GUIDE}
+
 REGLAS TÉCNICAS:
 1. {wt_hint}
 2. {complementary_rule}
-3. Agrupa y ordena las partidas lógicamente por Capítulos COVENIN constructivos (ej. E1 OBRAS PRELIMINARES, E2 MOVIMIENTO DE TIERRA, E3 ESTRUCTURAS, E4 OBRAS ARQUITECTONICAS, E5 INSTALACIONES ELECTRICAS, E6 INSTALACIONES SANITARIAS, E9 TRANSPORTES).
-4. Redacta cada descripción en MAYÚSCULAS siguiendo el estilo técnico COVENIN venezolano (ej. "PINTURA DE CAUCHO INTERIOR EN PAREDES", "DEMOLICION A MANO DE PISOS DE CERAMICA", "CONSTRUCCION DE REVESTIMIENTO EN PISOS CON PORCELANATO", "CONSTRUCCION DE TABIQUE DIVISORIO CON LAMINAS DE YESO (DRYWALL)...").
-5. Asigna la unidad estándar COVENIN correspondiente (m2, m, m3, pza, und, kgf, pto, sg, vje).
-6. CÁLCULO DE METRADOS Y DESCUENTO DE VANOS (COVENIN):
-   - Si el texto indica cantidades directas (ej. "75 m2"), úsalas tal cual (`quantity=75.0`, `quantity_estimated=false`).
-   - Si el texto da DIMENSIONES GEOMÉTRICAS (ej. "pared de drywall de 3 m de ancho por 2.5 m de alto", "losa de 10 x 7.5 m", "2 habitaciones de 4x3 m"): CALCULA matemáticamente el área, longitud o volumen (`3.00 * 2.50 = 7.50 m2`) y marca `quantity_estimated=false`.
-   - DESCUENTO DE VANOS OBLIGATORIO (Norma COVENIN E41/E46): Si una pared, tabique, friso o pintura incluye puertas, ventanas u otros vanos con dimensiones (ej. "pared de 3 x 2.50 m con puerta de madera de 2.10 x 0.80 m"):
-     * Calcula área del vano (`2.10 * 0.80 = 1.68 m2`).
-     * DESCUENTA el área del vano en la partida de pared, drywall, revestimiento o pintura (`7.50 - 1.68 = 5.82 m2`). Si se pinta por ambas caras sin indicación contraria en tabique divisorio interior, indica claramente el criterio en `calculation`.
-     * Incluye además la partida de la puerta/ventana (y su barniz/cerradura si corresponde), detallando `2.10 × 0.80 = 1.68 m² (1 pza)` en `calculation`.
-   - Si NO se especifican medidas ni cantidades para una actividad, coloca `quantity=1.0` y marca `quantity_estimated=true`.
-   - Registra SIEMPRE la fórmula o fuente del cálculo en el campo `calculation` (ej. "3.00×2.50 - vano puerta (2.10×0.80) = 5.82 m²" o "Dato directo: 75.00 m²" o "Sin medidas en descripción (base 1.00)").
+3. USO OBLIGATORIO DE KITS:
+   - Si el usuario describe un elemento constructivo del catálogo (ej. losa maciza, losa nervada, zapata/fundación, vigas/columnas, escalera, pared de bloques, tabique drywall, piso, pintura, impermeabilización, techo metálico, reja/portón, baño, circuito eléctrico, demolición/bote, pisos modernos, tubería PPR/polipropileno/termofusión, muro de gaviones/gravedad, repavimentación asfáltica, alcantarilla con cabezales, aceras/brocales o reparación estructural):
+     * Ponlo en `"kits"` con su `"kit_id"` exacto y extrae TODAS las medidas dadas (`area_m2`, `length_m`, `width_m`, `height_m`, `thickness_m`, `thickness_cm`, `diameter_m`, `diameter_mm`, `openings_area_m2`, etc.).
+     * IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas (ej. puerta 2.10×0.80 m), calcula `openings_area_m2` (ej. `1.68`) y pon `door_count: 1` si corresponde; si da largo y ancho, pásalos en `length_m` y `width_m`/`height_m`.
+     * NO repitas dentro de `"chapters"` las partidas que ya expandirá automáticamente ese kit (encofrado, acero, concreto, friso, cabezales, riego, pasivador, etc.).
+4. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
+   - Únicamente si hay actividades que no encajen en ningún `kit_id`, agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
+   - Aplica también aquí cálculo geométrico y descuento de vanos (COVENIN E41/E46), documentándolo en `calculation`.
 
 Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 {{
   "suggested_budget_name": "Nombre breve del proyecto en Title Case",
   "detected_work_type": "rehab",
+  "kits": [
+    {{
+      "kit_id": "losa_maciza",
+      "params": {{
+        "area_m2": 50.0,
+        "thickness_m": 0.15
+      }}
+    }}
+  ],
   "chapters": [
     {{
-      "chapter_code": "E1",
-      "chapter_title": "OBRAS PRELIMINARES",
+      "chapter_code": "E4",
+      "chapter_title": "OBRAS ARQUITECTONICAS",
       "items": [
         {{
           "description": "DESCRIPCION TECNICA EN MAYUSCULAS",
@@ -239,19 +300,32 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 """
 
     raw = call_llm_json(prompt=llm_prompt, use_case="all", system_prompt=system_prompt)
-    if not isinstance(raw, dict) or not isinstance(raw.get("chapters"), list):
-        raise ValueError("La IA no devolvió una estructura válida de capítulos y partidas.")
+    if not isinstance(raw, dict) or (
+        not isinstance(raw.get("chapters"), list) and not isinstance(raw.get("kits"), list)
+    ):
+        raise ValueError("La IA no devolvió una estructura válida de kits, capítulos y partidas.")
 
     detected = str(raw.get("detected_work_type") or "rehab").strip().lower()
     if detected not in {"rehab", "new"}:
         detected = "rehab"
 
     effective_wt = detected if norm_wt == "auto" else norm_wt
+    raw_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
+    raw_chapters = raw.get("chapters") if isinstance(raw.get("chapters"), list) else []
+    kit_chapters = expand_detected_kits(
+        raw_kits,
+        work_type=effective_wt,
+        include_complementary=include_complementary,
+    )
+    merged_chapters = _merge_kit_and_free_chapters(kit_chapters, raw_chapters)
+    if not merged_chapters:
+        raise ValueError("No se pudieron identificar partidas válidas en la descripción suministrada.")
+
     return {
         "suggested_budget_name": str(raw.get("suggested_budget_name") or "Presupuesto Generado con IA").strip()[:160],
         "detected_work_type": detected,
         "effective_work_type": effective_wt,
-        "chapters": raw.get("chapters") or [],
+        "chapters": merged_chapters,
     }
 
 
