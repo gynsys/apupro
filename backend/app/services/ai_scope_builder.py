@@ -329,20 +329,44 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
     }
 
 
-def _fetch_catalog_prices(db: Session, cod_pars: List[str]) -> Dict[str, Tuple[float, float]]:
-    """Devuelve {CodPar: (PreUni, RenPar)} para las partidas del catálogo activo."""
-    clean_codes = [c for c in set(cod_pars) if c]
+def _fetch_catalog_items(db: Session, cod_pars: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Devuelve {CodPar: metadatos completos} para códigos existentes en el catálogo activo."""
+    clean_codes = [str(c).strip() for c in set(cod_pars) if str(c).strip()]
     if not clean_codes:
         return {}
     rows = (
-        db.query(CostItem.CodPar, CostItem.PreUni, CostItem.RenPar)
+        db.query(
+            CostItem.CodPar,
+            CostItem.CovPar,
+            CostItem.Descri,
+            CostItem.UniPar,
+            CostItem.PreUni,
+            CostItem.RenPar,
+        )
         .filter(CostItem.CodPar.in_(clean_codes))
         .all()
     )
-    out: Dict[str, Tuple[float, float]] = {}
-    for cod, pre_uni, ren_par in rows:
-        out[str(cod)] = (float(pre_uni or 0.0), float(ren_par or 1.0))
+    out: Dict[str, Dict[str, Any]] = {}
+    for cod, cov, desc, unit, pre_uni, ren_par in rows:
+        cod_str = str(cod).strip()
+        out[cod_str] = {
+            "cod_par": cod_str,
+            "cov_par": str(cov or cod_str).strip(),
+            "description": str(desc or "").strip(),
+            "unit": str(unit or "").strip(),
+            "unit_price": float(pre_uni or 0.0),
+            "performance": float(ren_par or 1.0),
+        }
     return out
+
+
+def _fetch_catalog_prices(db: Session, cod_pars: List[str]) -> Dict[str, Tuple[float, float]]:
+    """Devuelve {CodPar: (PreUni, RenPar)} para las partidas del catálogo activo."""
+    items_map = _fetch_catalog_items(db, cod_pars)
+    return {
+        cod: (info["unit_price"], info["performance"])
+        for cod, info in items_map.items()
+    }
 
 
 def preview_ai_scope_budget(
@@ -370,6 +394,17 @@ def preview_ai_scope_budget(
 
     try:
         resolve_catalog_schema(db, database_id)
+
+        all_pref_codes = [
+            str(c).strip()
+            for chap in decomposed["chapters"]
+            if isinstance(chap, dict)
+            for it in (chap.get("items") or [])
+            if isinstance(it, dict)
+            for c in (it.get("preferred_codes") or [])
+            if str(c).strip()
+        ]
+        pref_catalog_map = _fetch_catalog_items(db, all_pref_codes)
 
         for chap in decomposed["chapters"]:
             if not isinstance(chap, dict):
@@ -417,8 +452,39 @@ def preview_ai_scope_budget(
                 if qty <= 0:
                     qty = 1.0
 
+                pref_codes = [
+                    str(c).strip()
+                    for c in (raw_it.get("preferred_codes") or [])
+                    if str(c).strip()
+                ]
+                pref_hit = next(
+                    (pref_catalog_map[c] for c in pref_codes if c in pref_catalog_map),
+                    None,
+                )
+
                 candidates = find_candidates(db, description=desc, unit=unit, limit=10)
                 prioritized = _apply_erm_priority(candidates, effective_wt)
+
+                if pref_hit is not None:
+                    direct_cand = {
+                        "cod_par": pref_hit["cod_par"],
+                        "cov_par": pref_hit["cov_par"],
+                        "description": pref_hit["description"],
+                        "unit": pref_hit["unit"] or unit,
+                        "score": 0.99,
+                        "match_type": "code",
+                        "prefix_type": _extract_code_prefix(pref_hit["cov_par"] or pref_hit["cod_par"]) or "E",
+                        "tier_tag": "kit_code",
+                    }
+                    alt_cands = [
+                        c for c in prioritized
+                        if c.get("cod_par") != pref_hit["cod_par"]
+                    ][:4]
+                    final_cands = [direct_cand] + alt_cands
+                    selected_pref = pref_hit["cod_par"]
+                else:
+                    final_cands = prioritized[:5]
+                    selected_pref = None
 
                 item_entry = {
                     "row": row_num,
@@ -436,13 +502,13 @@ def preview_ai_scope_budget(
                     "reason": str(raw_it.get("reason") or "").strip()[:240],
                     "match_source": "ai_v4",
                     "consumes_llm": True,
-                    "selected_cod_par": None,
+                    "selected_cod_par": selected_pref,
                     "unit_price": 0.0,
                     "performance": 1.0,
-                    "candidates": prioritized[:5],
+                    "candidates": final_cands,
                 }
                 flat_items.append(item_entry)
-                if prioritized:
+                if pref_hit is None and final_cands:
                     match_probes.append(item_entry)
                 row_num += 1
 
