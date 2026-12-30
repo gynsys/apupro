@@ -129,6 +129,33 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
     debounceMs: 280,
   });
 
+  const selectKit = (kit, newFlag = false) => {
+    setIsNewMode(newFlag);
+    setSelectedId(kit.kit_id);
+    setDraft(JSON.parse(JSON.stringify(kit)));
+    setParamsText(JSON.stringify(kit.default_params || {}, null, 2));
+    setTestResult(null);
+    setPickerTargetRuleIdx(null);
+  };
+
+  const loadKits = async (keepSelectedId = null) => {
+    try {
+      setLoading(true);
+      const data = await budgetService.listConstructiveKits();
+      const rows = data.kits || [];
+      setKits(rows);
+      const targetId = keepSelectedId || selectedId || (rows[0]?.kit_id ?? null);
+      const found = rows.find((k) => k.kit_id === targetId) || rows[0];
+      if (found) {
+        selectKit(found, false);
+      }
+    } catch (err) {
+      toast.error(err.message || 'No se pudieron cargar los kits');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     loadKits();
@@ -140,15 +167,6 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
       setDatabases(list);
     }).catch(() => {});
   }, [isOpen]);
-
-  const selectKit = (kit, newFlag = false) => {
-    setIsNewMode(newFlag);
-    setSelectedId(kit.kit_id);
-    setDraft(JSON.parse(JSON.stringify(kit)));
-    setParamsText(JSON.stringify(kit.default_params || {}, null, 2));
-    setTestResult(null);
-    setPickerTargetRuleIdx(null);
-  };
 
   const handleStartNew = () => {
     const newKit = {
