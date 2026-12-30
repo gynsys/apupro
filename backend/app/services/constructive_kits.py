@@ -1,7 +1,7 @@
 """
-Catálogo maestro de 50 Elementos Constructivos ("Kits COVENIN") administrables en BD.
+Catálogo maestro de 70 Elementos Constructivos ("Kits COVENIN") administrables en BD.
 
-Combina definiciones declarativas semilla (50 kits calibrados contra Base Maestra)
+Combina definiciones declarativas semilla (70 kits calibrados contra Base Maestra)
 con persistencia en PostgreSQL (`constructive_kits`) para que el Superadministrador
 pueda activar, desactivar, editar fórmulas/códigos o agregar nuevos kits en vivo.
 """
@@ -421,9 +421,10 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
     _kit("sistema_hidroneumatico", "38_Hidroneumatico", "Sistema Hidroneumático y Bombeo", "Hidrosanitaria", 38,
          {"unit_count": 1, "pipe_length_m": 15.0, "valves_count": 3},
          [
-             _rule(*_E6, "SUMINISTRO E INSTALACION DE SISTEMA HIDRONEUMATICO CON TANQUE DE PRESION Y BOMBA", "und", "unit_count", "{unit_count:g} sistema", "Equipo hidroneumático + bomba + presostato", ["GEL169", "LAI652"]),
+             _rule(*_E6, "SUMINISTRO E INSTALACION DE SISTEMA HIDRONEUMATICO CON TANQUE DE PRESION Y BOMBA", "und", "unit_count", "{unit_count:g} sistema", "Equipo hidroneumático + tanque pulmón + presostato", ["EMI040", "EMI172", "EMI042", "GEL169", "LAI652"]),
              _rule(*_E6, "TUBERIA DE AGUAS CLARAS DE PLASTICO POLIPROPILENO SOLDADA MEDIANTE TERMOFUSION", "m", "pipe_length_m", "Manifold/succión {pipe_length_m:g} ml", "Tubería de interconexión y manifold", ["EST253", "EST252"]),
              _rule(*_E6, "S/I DE LLAVE ESFERICA TERMOFUSION DOBLE UNION", "pza", "valves_count", "{valves_count:g} pza", "Válvulas de corte y mantenimiento", ["EST110", "EST111"]),
+             _rule(*_E5, "INSTALACION ELECTRICA TABLERO DE CONTROL PARA ARRANQUE DE BOMBA", "und", "unit_count", "{unit_count:g} und", "Protección y arranque automático hidroneumático", ["EII105", "GEL181"], cond="include_comp", comp=True),
          ]),
     _kit("colector_aguas_servidas", "39_Colector_Cloacas", "Colector Externo de Cloacas y Bocas de Visita", "Hidrosanitaria", 39,
          {"length_m": 50.0, "manhole_count": 2, "trench_depth_m": 1.60},
@@ -519,6 +520,200 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
              _rule(*_E8, "COLOCACION DE LAMINAS DE DEFENSAS METALICAS TIPO FLEX BEAM", "m", "guardrail_length_m", "Long. = {qty:.2f} ml", "Defensa vial metálica instalada", ["CDF010", "CDF008"], cond="guardrail_length_m > 0"),
              _rule(*_E8, "SUMINISTRO DE SEÑALES DE TRANSITO REFLECTIVAS TIPO INFORMATIVAS O PREVENTIVAS", "m2", "sign_count * 0.60", "{sign_count:g} señales × 0.60 m² = {qty:.2f} m²", "Señalización vertical reflectiva", ["LAI204", "CDE001"], cond="sign_count > 0"),
          ]),
+
+    # --- 51..53 ESPECIALIZADOS PULIDOS (POZOS PROFUNDOS, FACHADAS RAPEL/GUÍNDOLAS, BOMBAS CENTRÍFUGAS) ---
+    _kit("pozo_profundo", "51_Pozo_Profundo", "Pozo Profundo de Agua (Perforación y Bombeo)", "Hidrosanitaria", 51,
+         {"depth_m": 80.0, "hp": 10.0, "include_drilling": True, "include_pump": True},
+         [
+             _rule(*_E2, "PERFORACION DE POZO PROFUNDO DE AGUA CON EQUIPO PESADO", "m", "depth_m", "Prof. = {depth_m:g} m", "Perforación rotativa de pozo profundo", ["U114091102", "LIG078"], cond="include_drilling"),
+             _rule(*_E6, "SUMINISTRO Y COLOCACION DE ENCAMISADO Y REJILLA FILTRO RANURADA PARA POZO PROFUNDO", "m", "depth_m", "Prof. = {depth_m:g} m", "Entubado ciego y filtro ranurado de captación (Motor V4)", [], cond="include_drilling"),
+             _rule(*_E6, "EMPAQUE DE GRAVA CALIBRADA Y SELLO SANITARIO PARA POZO PROFUNDO", "m", "depth_m", "Columna = {depth_m:g} m", "Pre-filtro de grava y sello sanitario superior (Motor V4)", [], cond="include_drilling and include_comp", comp=True),
+             _rule(*_E6, "LIMPIEZA Y DESARROLLO DEL POZO CON COMPRESOR 600 CFM O AIRE COMPRIMIDO", "día", "max(1.0, round(depth_m / 40.0))", "Desarrollo ≈ {qty:.0f} día(s)", "Pistoneo y desarrollo neumático del pozo", ["INS210", "HCO167"]),
+             _rule(*_E6, "PRUEBA DE AFORO Y BOMBEO ESCALONADO EN POZO PROFUNDO", "hr", "24.0", "24 horas continuas", "Aforo y curva de abatimiento del pozo (Motor V4)", [], cond="include_comp", comp=True),
+             _rule(*_E6, "SUMINISTRO, TRANSPORTE E INSTALACION DE BOMBA SUMERGIBLE PARA POZO PROFUNDO INCLUYE COLUMNA Y CABLE SUMERGIBLE", "sg", "1.0", "1 equipo sumergible ({hp:g} HP, {depth_m:g}m)", "Bomba sumergible, columna impulsión, cable y guaya", ["LIG087", "XXX101"], cond="include_pump"),
+             _rule(*_E5, "INSTALACION ELECTRICA TABLERO DE CONTROL PARA ARRANQUE DE BOMBA SUMERGIBLE", "und", "1.0", "1 tablero arranque", "Tablero arrancador y protección eléctrica", ["EII105", "GEL181"], cond="include_pump and include_comp", comp=True),
+         ]),
+    _kit("fachada_rapel_guindolas", "52_Fachada_Rapel_Guind", "Rehabilitación de Fachadas Altas (Rapel o Guíndolas)", "Albañilería y Acabados", 52,
+         {"area_m2": 180.0, "access_method": "rapel", "include_waterproofing": False},
+         [
+             _rule(*_E1, "RESANEO Y ACONDICIONAMIENTO DE LA SUPERFICIE A PINTAR EN FACHADAS ALTAS CON RAPEL", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Saneamiento de fachada alta a rapel (sin andamios)", ["EAA034"], cond="access_method != 'guindola'"),
+             _rule(*_E4, "SELLADOR ANTIALCALINO EN FACHADAS ALTAS APLICADO A RAPEL", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Base antialcalina previa a pintura", ["EAP168"], cond="access_method != 'guindola' and include_comp", comp=True),
+             _rule(*_E4, "PINTURA DE CAUCHO EXTERIOR EN FACHADAS ALTAS CON RAPEL. INCLUYE EQUIPOS Y MEDIDAS DE SEGURIDAD", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Pintura exterior suspendida a rapel", ["EAP210", "EAP209"], cond="access_method != 'guindola'"),
+             _rule(*_E1, "RESANEO Y REPARACION DE FRISO EN FACHADAS ALTAS CON USO DE GUINDOLAS Y LINEAS DE VIDA", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Saneamiento de fachada alta con guíndola (Motor V4)", [], cond="access_method == 'guindola'"),
+             _rule(*_E4, "SELLADOR ANTIALCALINO EN FACHADAS ALTAS CON USO DE GUINDOLAS", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Imprimación selladora desde guíndola (Motor V4)", [], cond="access_method == 'guindola' and include_comp", comp=True),
+             _rule(*_E4, "PINTURA DE CAUCHO EXTERIOR EN FACHADAS ALTAS CON USO DE GUINDOLAS Y MEDIDAS DE SEGURIDAD", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Pintura de fachada con equipo guíndola (Motor V4)", [], cond="access_method == 'guindola'"),
+             _rule(*_E4, "IMPERMEABILIZACION Y SELLADO ELASTOMERICO DE GRIETAS EN FACHADAS ALTAS", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Sellado hidrofugante/elastomérico de fachada (Motor V4)", [], cond="include_waterproofing"),
+         ]),
+    _kit("bomba_centrifuga", "53_Bomba_Centrifuga", "Instalación de Bomba Centrífuga / Electrobomba", "Hidrosanitaria", 53,
+         {"unit_count": 1, "hp": 5.0, "pipe_length_m": 12.0, "valves_count": 3},
+         [
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 PARA BANCADA Y BASE DE EQUIPO DE BOMBEO", "m3", "unit_count * 0.25", "{unit_count:g} bancada(s) × 0.25 m³ = {qty:.2f} m³", "Base de concreto antivibratoria para bomba", ["M325000125"], cond="include_comp", comp=True),
+             _rule(*_E6, "SUMINISTRO, TRANSPORTE E INSTALACION DE BOMBA CENTRIFUGA CON MOTOR ELECTRICO", "und", "unit_count", "{unit_count:g} bomba ({hp:g} HP)", "Electrobomba centrífuga instalada y alineada", ["XXX048", "GEL180", "XXX117"]),
+             _rule(*_E6, "TUBERIA DE AGUAS CLARAS DE PLASTICO POLIPROPILENO SOLDADA MEDIANTE TERMOFUSION", "m", "pipe_length_m", "Succión + impulsión = {pipe_length_m:g} ml", "Tren de succión y descarga", ["EST253", "EST252"]),
+             _rule(*_E6, "S/I DE LLAVE ESFERICA TERMOFUSION Y VALVULA CHECK", "pza", "valves_count", "{valves_count:g} pza", "Válvulas de seccionamiento y retención", ["EST110", "EST111"]),
+             _rule(*_E5, "INSTALACION ELECTRICA TABLERO DE CONTROL PARA ARRANQUE DE BOMBA", "und", "unit_count", "{unit_count:g} tablero", "Tablero arrancador y protección térmica", ["EII105", "GEL181"], cond="include_comp", comp=True),
+         ]),
+
+    # --- 54..57 ESTRUCTURA AVANZADA, ETABS Y PATOLOGÍA ---
+    _kit("muros_estructurales", "54_Muros_Estruct", "Muros Estructurales y Pantallas de Concreto (Corte / Sótano)", "Estructura", 54,
+         {"length_m": 6.0, "height_m": 3.0, "thickness_m": 0.25, "steel_ratio_kg_m3": 145.0, "two_faces": True, "obra_limpia": False},
+         [
+             _rule(*_E3, "ENCOFRADO DE MADERA TIPO RECTO EN MUROS ESTRUCTURALES Y PANTALLAS (2 CARAS)", "m2", "length_m * height_m * 2.0", "{length_m:g}×{height_m:g}m × 2 caras = {qty:.2f} m²", "Encofrado vertical a dos caras de pantalla o núcleo", ["CEN007", "EEN002", "B02012"], cond="two_faces"),
+             _rule(*_E3, "ENCOFRADO DE MADERA TIPO RECTO EN MUROS CONTRA TERRENO (1 CARA)", "m2", "length_m * height_m", "{length_m:g}×{height_m:g}m × 1 cara = {qty:.2f} m²", "Encofrado en una cara para muro de sótano", ["CEN007", "EEN002", "B02012"], cond="not two_faces"),
+             _rule(*_E3, "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2 EN MUROS Y PANTALLAS", "kgf", "length_m * height_m * thickness_m * steel_ratio_kg_m3", "{length_m:g}×{height_m:g}×{thickness_m:g}m × {steel_ratio_kg_m3:g} kgf/m³ = {qty:.2f} kgf", "Doble malla vertical/horizontal y elementos de borde", ["M802111210", "U723110210", "CAR004"]),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS, ACABADO CORRIENTE, PARA LA CONSTRUCCION DE MUROS Y PANTALLAS", "m3", "length_m * height_m * thickness_m", "{length_m:g}×{height_m:g}×{thickness_m:g}m = {qty:.2f} m³", "Concreto estructural en muros de corte / sótano", ["M339000125", "M339000120"], cond="not obra_limpia"),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS, ACABADO OBRA LIMPIA, PARA LA CONSTRUCCION DE MUROS Y PANTALLAS", "m3", "length_m * height_m * thickness_m", "{length_m:g}×{height_m:g}×{thickness_m:g}m = {qty:.2f} m³", "Concreto en pantallas acabado obra limpia", ["M339000225", "M339000220"], cond="obra_limpia"),
+             _rule(*_E4, "IMPERMEABILIZACION DE MUROS DE CONCRETO, UNA CARA, CON ASFALTO EN CALIENTE Y VELO", "m2", "length_m * height_m", "{length_m:g}×{height_m:g}m = {qty:.2f} m²", "Impermeabilización trasdós en muro de sótano", ["EAI067"], cond="not two_faces and include_comp", comp=True),
+         ]),
+    _kit("riostras_pedestales", "55_Riostras_Pedest", "Vigas de Riostra y Pedestales de Concreto Armado", "Estructura", 55,
+         {"riostra_length_m": 24.0, "riostra_b_m": 0.30, "riostra_h_m": 0.40, "pedestal_count": 6, "pedestal_b_m": 0.45, "pedestal_h_m": 0.45, "pedestal_len_m": 1.20, "steel_ratio_kg_m3": 120.0},
+         [
+             _rule(*_E2, "EXCAVACION EN FUNDACIONES Y VIGAS DE RIOSTRAS", "m3", "riostra_length_m * (riostra_b_m + 0.20) * (riostra_h_m + 0.10)", "Zanja riostras = {qty:.2f} m³", "Excavación para vigas de arriostramiento", ["B02015", "M311110150"]),
+             _rule(*_E3, "PREPARACION Y VACIADO DE CONCRETO POBRE PARA ASIENTO DE RIOSTRAS", "m3", "riostra_length_m * (riostra_b_m + 0.20) * 0.05", "Sello e=5cm = {qty:.2f} m³", "Solera de concreto pobre de nivelación", ["V27E27", "ECS200"], cond="include_comp", comp=True),
+             _rule(*_E3, "ENCOFRADO DE MADERA TIPO RECTO EN VIGAS DE RIOSTRA, TIRANTES Y PEDESTALES", "m2", "riostra_length_m * 2.0 * riostra_h_m + pedestal_count * 2.0 * (pedestal_b_m + pedestal_h_m) * pedestal_len_m", "Caras riostras + pedestales = {qty:.2f} m²", "Encofrado de riostras y pedestales", ["EEN047", "CEN003"]),
+             _rule(*_E3, "ACERO DE REFUERZO Fy 4200 kgf/cm2 PARA VIGAS DE RIOSTRA Y PEDESTALES", "kgf", "(riostra_length_m * riostra_b_m * riostra_h_m + pedestal_count * pedestal_b_m * pedestal_h_m * pedestal_len_m) * steel_ratio_kg_m3", "Vol × {steel_ratio_kg_m3:g} kgf/m³ = {qty:.2f} kgf", "Armadura longitudinal y estribos", ["B02004", "M802111210", "CAR004"]),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 PARA LA CONSTRUCCION DE VIGAS DE RIOSTRA Y TIRANTES", "m3", "riostra_length_m * riostra_b_m * riostra_h_m", "{riostra_length_m:g}×{riostra_b_m:g}×{riostra_h_m:g} = {qty:.2f} m³", "Concreto en vigas de riostra sísmicas", ["M325000125", "M325000120"]),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS PARA LA CONSTRUCCION DE PEDESTALES", "m3", "pedestal_count * pedestal_b_m * pedestal_h_m * pedestal_len_m", "{pedestal_count:g} pedestales = {qty:.2f} m³", "Concreto en pedestales de columnas", ["M324000125", "ECI016", "ECI006"], cond="pedestal_count > 0"),
+         ]),
+    _kit("tablestacado_anclados", "56_Tablest_Anclado", "Tablestacado y Muros Anclados (Excavación Profunda)", "Estructura", 56,
+         {"length_m": 20.0, "height_m": 6.0, "sheet_weight_kg_m2": 65.0, "anchor_levels": 2, "anchor_spacing_m": 2.5},
+         [
+             _rule(*_E3, "SUMINISTRO DE TABLESTACAS METALICAS PARA CORTINAS DE CONTENCION", "kgf", "length_m * height_m * sheet_weight_kg_m2", "{length_m:g}×{height_m:g}m × {sheet_weight_kg_m2:g} kgf/m² = {qty:.2f} kgf", "Acero de tablestacas hincadas", ["ECS143"]),
+             _rule(*_E3, "HINCA DE TABLESTACAS METALICAS EN CORTINAS DE CONTENCION", "m2", "length_m * height_m", "{length_m:g}×{height_m:g}m = {qty:.2f} m²", "Hinca de tablestacado metálico", ["EES013", "EES014"]),
+             _rule(*_E3, "PERFORACION, INYECCION Y TENSADO DE ANCLAJES ACTIVOS EN MUROS ANCLADOS", "m", "max(1.0, (length_m / max(0.5, anchor_spacing_m)) * anchor_levels) * 12.0", "Bulbos + longitud libre anclajes = {qty:.2f} ml", "Anclajes postensados de estabilización (Motor V4)", [], cond="anchor_levels > 0"),
+             _rule(*_E3, "CONCRETO PROYECTADO (SHOTCRETE) CON MALLA ELECTROSOLDADA EN PANTALLAS ANCLADAS", "m2", "length_m * height_m", "{length_m:g}×{height_m:g}m = {qty:.2f} m²", "Revestimiento estructural proyectado (Motor V4)", [], cond="include_comp", comp=True),
+         ]),
+    _kit("refuerzo_cfrp", "57_Refuerzo_CFRP", "Reforzamiento Estructural con Fibra de Carbono (CFRP)", "Patología Estructural", 57,
+         {"area_m2": 18.0, "shoring": True, "layers": 1},
+         [
+             _rule(*_E3, "APUNTALAMIENTO Y SOSTENIMIENTO DE ELEMENTOS ESTRUCTURALES", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Descarga temporal antes de reforzar", ["GEL001", "EEN001"], cond="shoring"),
+             _rule(*_E1, "DESBASTE, LIMPIEZA MECANICA Y PREPARACION DE SUSTRATO DE CONCRETO PARA CFRP", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Desbaste de lechada y redondeo de aristas (Motor V4)", []),
+             _rule(*_E3, "NIVELACION Y RESANEO CON MORTERO EPOXICO DE ALTA RESISTENCIA", "m3", "max(0.05, net_area * 0.015)", "{net_area:.2f} m² × 1.5cm = {qty:.2f} m³", "Nivelación de oquedades con mortero epóxico", ["GEL051", "GEL034"], cond="include_comp", comp=True),
+             _rule(*_E3, "REFORZAMIENTO ESTRUCTURAL CON TEJIDO / LAMINAS DE FIBRA DE CARBONO (CFRP) Y RESINA EPOXICA", "m2", "net_area * layers", "{net_area:.2f} m² × {layers:g} capa(s) = {qty:.2f} m²", "Laminado unidireccional CFRP saturado en epóxico (Motor V4)", []),
+         ]),
+
+    # --- 58..62 ENERGÍA, ELECTROMECÁNICA Y GAS ---
+    _kit("planta_electrica_ats", "58_Planta_ATS", "Planta Eléctrica + Transfer Switch Automático (ATS)", "Eléctrica y Clima", 58,
+         {"kva": 60.0, "feeder_length_m": 25.0, "conductor_runs": 4},
+         [
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 PARA BANCADA ANTIVIBRATORIA DE PLANTA ELECTRICA", "m3", "1.80", "Bancada armada ≈ 1.80 m³", "Losa base y anclajes antivibratorios", ["M325000125"], cond="include_comp", comp=True),
+             _rule(*_E5, "SUMINISTRO, TRANSPORTE E INSTALACION DE PLANTA ELECTRICA CON CABINA INSONORIZADA", "und", "1.0", "1 planta ({kva:g} kVA)", "Grupo electrógeno diésel/gas + puesta en marcha (Motor V4)", []),
+             _rule(*_E5, "SUMINISTRO E INSTALACION DE TABLERO DE TRANSFERENCIA AUTOMATICA (ATS)", "und", "1.0", "1 ATS ({kva:g} kVA)", "Conmutador automático red / planta (Motor V4)", []),
+             _rule(*_E5, "INSTALACION ELECTRICA DE CABLE DE COBRE TRENZADO THW PARA ACOMETIDA DE PLANTA", "m", "feeder_length_m * conductor_runs", "{feeder_length_m:g}m × {conductor_runs:g} hilos = {qty:.2f} ml", "Acometida entre grupo, ATS y tablero", ["M521223023", "M521223018"]),
+             _rule(*_E5, 'SOLDADURA EXOTERMICA Y PUESTA A TIERRA PARA GRUPO ELECTROGENO', "pto", "2.0", "2 pto tierra", "Puesta a tierra de carcasa y neutro", ["V28E02", "V30E01"], cond="include_comp", comp=True),
+         ]),
+    _kit("solar_fotovoltaico", "59_Solar_FV", "Sistema Solar Fotovoltaico Híbrido", "Eléctrica y Clima", 59,
+         {"panel_count": 10, "kwp": 5.5, "cable_runs_m": 60.0},
+         [
+             _rule(*_E3, "SUMINISTRO E INSTALACION DE ESTRUCTURA METALICA DE ALUMINIO PARA PANELES SOLARES", "und", "panel_count", "{panel_count:g} soportes", "Rieles y anclajes coplanares o inclinados (Motor V4)", []),
+             _rule(*_E5, "SUMINISTRO E INSTALACION DE PANELES SOLARES FOTOVOLTAICOS MONOCRISTALINOS", "und", "panel_count", "{panel_count:g} paneles ({kwp:g} kWp)", "Módulos fotovoltaicos instalados (Motor V4)", []),
+             _rule(*_E5, "SUMINISTRO E INSTALACION DE INVERSOR HIBRIDO SOLAR Y BANCO DE BATERIAS LIFEPO4", "und", "1.0", "1 sistema inversor/baterías ({kwp:g} kWp)", "Inversor híbrido, BMS y almacenamiento (Motor V4)", []),
+             _rule(*_E5, "CABLEADO SOLAR DC Y ACOMETIDA AC CON PROTECCIONES SPD/BREAKERS", "m", "cable_runs_m", "Long. = {qty:.2f} ml", "Canalización, protecciones DC/AC y cableado", ["M521223023", "V20D99"], cond="include_comp", comp=True),
+             _rule(*_E5, "PUESTA A TIERRA DE ARREGLO FOTOVOLTAICO CON BARRA COPPERWELD", "pto", "2.0", "2 pto tierra", "Puesta a tierra de bastidores e inversor", ["V28E02"], cond="include_comp", comp=True),
+         ]),
+    _kit("subestacion_pararrayos", "60_Subest_Pararr", "Subestación Eléctrica y Pararrayos", "Eléctrica y Clima", 60,
+         {"transformer_count": 1, "kva": 30.0, "arresters_count": 1, "ground_rods": 3},
+         [
+             _rule(*_E5, "S/I DE TRANSFORMADOR DE DISTRIBUCION / BANCO DE TRANSFORMACION", "und", "transformer_count", "{transformer_count:g} und ({kva:g} kVA)", "Transformador de potencia MT/BT", ["B11151", "B11152"]),
+             _rule(*_E5, "SUMINISTRO Y COLOCACION DE CRUCETA DOBLE CON CORTACORRIENTES PARA DERIVACION 13.8 KV", "Jgo", "transformer_count", "{transformer_count:g} jgo", "Herrajes y cortacorrientes MT", ["B00AB811", "2A665931"], cond="include_comp", comp=True),
+             _rule(*_E5, "INSTALACION ELECTRICA DE PARARRAYOS DE PROTECCION ATMOSFERICA 15 KV", "pza", "arresters_count", "{arresters_count:g} pza", "Pararrayos y descargadores", ["EII036"], cond="arresters_count > 0"),
+             _rule(*_E5, 'SISTEMA DE PUESTA A TIERRA CON BARRA COPPERWELD Y SOLDADURA EXOTERMICA', "pto", "ground_rods", "{ground_rods:g} pto", "Malla de tierra de subestación/pararrayos", ["V28E02", "V30E01"]),
+         ]),
+    _kit("climatizacion_central", "61_Clima_Central", "Climatización Central (Chiller, UMA y Ductería)", "Eléctrica y Clima", 61,
+         {"uma_count": 1, "duct_length_m": 40.0, "diffuser_count": 8, "has_chiller_maint": False},
+         [
+             _rule(*_E5, "SUMINISTRO E INSTALACION DE UNIDAD MANEJADORA DE AIRE (UMA - FAN COIL) HASTA 15 TR", "und", "uma_count", "{uma_count:g} UMA", "Unidad manejadora de aire instalada", ["EMI049", "B13223", "B13224"]),
+             _rule(*_E5, "FABRICACION E INSTALACION DE DUCTERIA EN LAMINA GALVANIZADA CON AISLAMIENTO TERMICO", "m", "duct_length_m", "Long. ductos = {qty:.2f} ml", "Red de ductos de suministro y retorno (Motor V4)", []),
+             _rule(*_E5, 'S/I DE DIFUSOR DE AIRE CON CONTROL DE VOLUMEN Y CAJA GALVANIZADA', "pza", "diffuser_count", "{diffuser_count:g} difusores", "Difusores de inyección y rejillas de retorno", ["B13071", "B13072", "B13073"]),
+             _rule(*_E4, "IMPERMEABILIZACION EN DUCTOS DE AIRE ACONDICIONADO EXTERIORES CON MEMBRANA", "m2", "duct_length_m * 1.40", "Área externa ductos ≈ {qty:.2f} m²", "Protección intemperie en ductos externos", ["EAI104", "EAI037"], cond="include_comp", comp=True),
+             _rule(*_E5, "MANTENIMIENTO PREVENTIVO DE CHILLER DE AGUA HELADA", "und", "1.0", "1 chiller", "Puesta a punto de chiller existente", ["EMI035"], cond="has_chiller_maint"),
+         ]),
+    _kit("red_gas_glp", "62_Red_Gas_GLP", "Red de Gas Directo / GLP (Cobre, Válvulas y Prueba)", "Hidrosanitaria", 62,
+         {"pipe_length_m": 30.0, "valves_count": 3, "tank_count": 1},
+         [
+             _rule(*_E6, 'S/I DE TUBERIA DE COBRE RIGIDA TIPO K D=1/2" A 1" PARA CONDUCCION DE GAS', "m", "pipe_length_m", "Long. = {qty:.2f} ml", "Red de distribución de gas en cobre tipo K", ["B13163", "B13165"]),
+             _rule(*_E6, "S/I DE REGULADOR DE PRESION, VALVULAS DE CORTE Y CASETA PARA CILINDROS / TANQUE GLP", "und", "tank_count", "{tank_count:g} estación GLP", "Regulación de alta/baja presión y manifold (Motor V4)", []),
+             _rule(*_E6, "LIMPIEZA Y PRESURIZACION DE TUBERIAS DE COBRE CON NITROGENO/HIDROGENO (PRUEBA HERMETICIDAD)", "bom", "max(1.0, round(pipe_length_m / 30.0))", "Prueba hermeticidad = {qty:.0f} bom", "Prueba certificada de fugas en red de gas", ["B13050"], cond="include_comp", comp=True),
+             _rule(*_E4, "FONDO ANTICORROSIVO Y PINTURA DE ESMALTE AMARILLO IDENTIFICATIVO EN TUBERIAS DE GAS", "m2", "pipe_length_m * 0.15", "Sup. tubería ≈ {qty:.2f} m²", "Pintura normativa amarilla en tubería vista", ["EAP063"], cond="include_comp", comp=True),
+         ]),
+
+    # --- 63..65 HIDROSANITARIO Y RECREACIÓN ---
+    _kit("tanque_elevado", "63_Tanque_Elevado", "Tanque Elevado (Torre Metálica o Concreto)", "Hidrosanitaria", 63,
+         {"tower_weight_kgf": 1800.0, "tank_area_m2": 32.0, "foundation_m3": 3.5},
+         [
+             _rule(*_E2, "EXCAVACION EN TIERRA A MANO PARA FUNDACIONES DE TORRE ELEVADA", "m3", "foundation_m3 * 2.2", "Fosas zapatas = {qty:.2f} m³", "Excavación para bases de torre", ["M311110150", "M311110300"]),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 PARA FUNDACIONES Y PEDESTALES DE TORRE", "m3", "foundation_m3", "Vol = {qty:.2f} m³", "Zapatas y pedestales de apoyo", ["M325000125", "M324000125"]),
+             _rule(*_E3, "SUMINISTRO, FABRICACION Y MONTAJE DE ESTRUCTURA METALICA SOLDADA PARA TORRE DE TANQUE", "kgf", "tower_weight_kgf", "Peso torre = {qty:.2f} kgf", "Torre metálica estructural elevada", ["M361511000"]),
+             _rule(*_E4, "ACONDICIONAMIENTO E IMPERMEABILIZACION DE SUPERFICIE DE TANQUE ELEVADO", "m2", "tank_area_m2", "{tank_area_m2:g} m²", "Protección impermeable exterior de cuba", ["EAI101"], cond="include_comp", comp=True),
+             _rule(*_E4, "FONDO ANTICORROSIVO PARA ESTRUCTURA METALICA DE TORRE", "m2", "tower_weight_kgf * 0.035", "Sup. perfiles ≈ {qty:.2f} m²", "Protección anticorrosiva de torre", ["59FDD55D", "M464000001"], cond="include_comp", comp=True),
+         ]),
+    _kit("planta_tratamiento_agua", "64_Planta_Tratam", "Trampa de Grasa, Biodigestor y Planta de Tratamiento", "Hidrosanitaria", 64,
+         {"unit_count": 1, "excavation_m3": 14.0, "pipe_length_m": 20.0},
+         [
+             _rule(*_E2, "EXCAVACION EN TIERRA PARA FOSA DE PLANTA DE TRATAMIENTO / BIODIGESTOR", "m3", "excavation_m3", "Fosa = {qty:.2f} m³", "Excavación para tanque reactor/trampa", ["M311110300", "0283F67C"]),
+             _rule(*_E3, "LOSA DE ASIENTO DE CONCRETO Fc 250 kgf/cm2 PARA PLANTA DE TRATAMIENTO", "m3", "max(1.0, excavation_m3 * 0.14)", "Losa base = {qty:.2f} m³", "Placa de apoyo y anclaje anti-flotación", ["M325000125"]),
+             _rule(*_E6, "SUMINISTRO E INSTALACION DE PLANTA DE TRATAMIENTO MODULAR / BIODIGESTOR / TRAMPA DE GRASA", "und", "unit_count", "{unit_count:g} unidad", "Equipo de tratamiento biológico o separación (Motor V4)", []),
+             _rule(*_E6, 'TUBERIA DE PVC D=6" PARA INTERCONEXION DE AGUAS SERVIDAS', "m", "pipe_length_m", "Long. = {qty:.2f} ml", "Líneas afluente y efluente", ["EST105"], cond="include_comp", comp=True),
+             _rule(*_E6, "LIMPIEZA Y SUCCION INICIAL DE TRAMPA DE GRASA / CAMARA CON CAMION VACUUM", "und", "1.0", "1 servicio", "Mantenimiento/evacuación con equipo vactor", ["LIG134"], cond="is_rehab and include_comp", comp=True),
+         ]),
+    _kit("piscina_construccion", "65_Piscina", "Piscina y Cuarto de Bombas", "Vialidad y Drenajes", 65,
+         {"length_m": 8.0, "width_m": 4.0, "depth_m": 1.40, "new_pool": True},
+         [
+             _rule(*_E2, "EXCAVACION EN TIERRA PARA VASO DE PISCINA", "m3", "(length_m + 0.6) * (width_m + 0.6) * (depth_m + 0.25)", "Vaso excavado = {qty:.2f} m³", "Excavación del vaso de piscina", ["M311110300", "0283F67C"], cond="new_pool"),
+             _rule(*_E3, "ACERO DE REFUERZO Fy 4200 kgf/cm2 PARA VASO DE PISCINA", "kgf", "(length_m * width_m + 2 * (length_m + width_m) * depth_m) * 0.20 * 115.0", "Doble malla vaso = {qty:.2f} kgf", "Armadura de losa de fondo y paredes", ["M802111210", "CAR004"], cond="new_pool"),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 CON ADITIVO HIDROFUGO PARA MUROS Y FONDO DE PISCINA", "m3", "(length_m * width_m + 2 * (length_m + width_m) * depth_m) * 0.20", "Losa + muros = {qty:.2f} m³", "Vaso monolítico estructural impermeable", ["M339000125", "LAI673"], cond="new_pool"),
+             _rule(*_E4, "IMPERMEABILIZACION EN PISCINAS CON MEMBRANA ASFALTICA / ELASTOMERICA", "m2", "length_m * width_m + 2 * (length_m + width_m) * depth_m", "Fondo + paredes = {qty:.2f} m²", "Membrana impermeabilizante de vaso", ["EAI041", "EAI107"]),
+             _rule(*_E4, "PINTURA ESPECIAL / REVESTIMIENTO DE ACABADO EN PAREDES Y FONDO DE PISCINA", "m2", "length_m * width_m + 2 * (length_m + width_m) * depth_m", "Sup. húmeda = {qty:.2f} m²", "Acabado protector para agua tratada", ["EAP199"]),
+             _rule(*_E6, "EQUIPO DE FILTRACION, BOMBA RECIRCULADORA, DESNATADOR Y BOQUILLAS DE PISCINA", "sg", "1.0", "1 sistema filtración", "Cuarto de bombas y accesorios hidráulicos (Motor V4)", [], cond="include_comp", comp=True),
+         ]),
+
+    # --- 66..68 ACABADOS MODERNOS Y SEGURIDAD ELECTRÓNICA ---
+    _kit("cocina_granito", "66_Cocina_Granito", "Cocina Integral / Mesón y Tope de Granito", "Albañilería y Acabados", 66,
+         {"counter_length_m": 3.5, "backsplash_area_m2": 3.0, "has_demolition": True},
+         [
+             _rule(*_E1, "DEMOLICION DE REVESTIMIENTO CERAMICO EN PARED Y MESON EXISTENTE", "m2", "backsplash_area_m2 + counter_length_m * 0.65", "Desmontaje área cocina = {qty:.2f} m²", "Demolición previa en remodelación", ["9353853F", "B01008"], cond="has_demolition"),
+             _rule(*_E4, "CONSTRUCCION DE REVESTIMIENTO EN PAREDES CON BALDOSAS DE CERAMICA/PORCELANATO (SALPICADERO)", "m2", "backsplash_area_m2", "{backsplash_area_m2:g} m²", "Salpicadero sobre mesón", ["M412110007", "EAZ010"], cond="include_comp", comp=True),
+             _rule(*_E4, "S/I DE TOPE DE GRANITO SOBRE MUEBLE DE COCINA (INCLUYE ZOCALO Y PERFORACIONES)", "m", "counter_length_m", "Long. = {qty:.2f} ml", "Mesón/tope de granito pulido", ["B07052"]),
+             _rule(*_E4, "SUMINISTRO E INSTALACION DE MUEBLE MODULAR DE COCINA INFERIOR Y AEREO", "m", "counter_length_m", "Long. = {qty:.2f} ml", "Gabinetes modulares hidrófugos (Motor V4)", []),
+             _rule(*_E6, "S/I DE FREGADERO DE ACERO INOXIDABLE DE DOS PONCHERAS INCLUYE GRIFERIA Y LLAVES DE ARRESTO", "pza", "1.0", "1 fregadero", "Fregadero empotrado y grifería", ["M667420032", "B12016", "ESA004"]),
+             _rule(*_E6, 'PUNTOS DE AGUAS BLANCAS Y NEGRAS PARA FREGADERO Y LAVAPLATOS', "pto", "3.0", "2 agua blanca + 1 desagüe", "Puntos hidrosanitarios de cocina", ["LIG058", "B12029"], cond="include_comp", comp=True),
+         ]),
+    _kit("vidrio_templado", "67_Vidrio_Templado", "Divisiones en Vidrio Templado y Fachada Ligera", "Albañilería y Acabados", 67,
+         {"area_m2": 15.0, "door_count": 1, "has_demolition": False},
+         [
+             _rule(*_E1, "DESMONTAJE DE TABIQUE O PUERTA DE VIDRIO TEMPLADO EXISTENTE CON RECUPERACION", "und", "max(1.0, door_count)", "{door_count:g} und", "Retiro cuidadoso de hoja existente", ["B01061"], cond="has_demolition"),
+             _rule(*_E4, "SUMINISTRO E INSTALACION DE TABIQUE DIVISORIO EN VIDRIO TEMPLADO 10MM CON PERFILES DE ALUMINIO", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Paños fijos de vidrio templado de seguridad (Motor V4)", []),
+             _rule(*_E4, "S/I DE PUERTA DE VIDRIO TEMPLADO TIPO TEMPLEX 0.90X2.10M INCLUYE CERRADURA Y FRENO", "und", "door_count", "{door_count:g} puerta(s)", "Hoja abatible templada con freno hidráulico", ["B09024", "B09023"], cond="door_count > 0"),
+             _rule(*_E4, "S/I DE TIRADORES Y HERRAJES DE ACERO INOXIDABLE EN PUERTA TEMPLEX", "und", "door_count", "{door_count:g} juego", "Manillas y herrajes complementarios", ["B09004"], cond="door_count > 0 and include_comp", comp=True),
+         ]),
+    _kit("control_acceso_cerco", "68_Acceso_Cerco", "Control de Acceso, Cerco Eléctrico y Portón Automatizado", "Eléctrica y Clima", 68,
+         {"fence_length_m": 60.0, "reader_count": 2, "gate_motor_count": 1, "conduit_length_m": 45.0},
+         [
+             _rule(*_E5, "T/I DE TUBERIA DE HIERRO GALVANIZADO TIPO EMT D=3/4 PLG PARA SEGURIDAD ELECTRONICA", "m", "conduit_length_m", "Long. = {qty:.2f} ml", "Canalización EMT protegida", ["V20D99", "B11167"]),
+             _rule(*_E5, "SUMINISTRO E INSTALACION DE LECTORA BIOMETRICA/TARJETA Y CERRADURA ELECTROMAGNETICA", "pza", "reader_count", "{reader_count:g} acceso(s)", "Control de acceso y soporte de cerradura", ["V20A80", "V20C70"], cond="reader_count > 0"),
+             _rule(*_E5, "SUMINISTRO E INSTALACION DE MOTOR CORREDIZO/BATIENTE PARA PORTON AUTOMATIZADO", "und", "gate_motor_count", "{gate_motor_count:g} motor", "Automatización de portón vehicular con controles (Motor V4)", [], cond="gate_motor_count > 0"),
+             _rule(*_E5, "INSTALACION DE CERCO ELECTRICO PERIMETRAL CON ENERGIZADOR, POSTES Y SIRENA", "m", "fence_length_m", "Perímetro = {qty:.2f} ml", "Cerco electrificado de 4 a 6 hilos + respaldo (Motor V4)", [], cond="fence_length_m > 0"),
+         ]),
+
+    # --- 69..70 URBANISMO, PAISAJISMO Y PUENTES ---
+    _kit("paisajismo_riego", "69_Paisajismo_Riego", "Paisajismo, Arborización, Poda Técnica y Riego", "Preliminares", 69,
+         {"area_m2": 200.0, "tree_count": 8, "prune_count": 0, "include_irrigation": True},
+         [
+             _rule(*_E1, "PODA Y TRATAMIENTO FITOSANITARIO DE ARBOLES HASTA 12M INCLUYE RETIRO", "und", "prune_count", "{prune_count:g} árboles", "Poda técnica preventiva", ["ARB003", "ARB004"], cond="prune_count > 0"),
+             _rule(*_E1, "SUMINISTRO Y SIEMBRA DE ARBOLES ORNAMENTALES EN AREAS VERDES", "und", "tree_count", "{tree_count:g} árboles", "Plantación de especies ornamentales", ["ARB002"], cond="tree_count > 0"),
+             _rule(*_E8, "ACONDICIONAMIENTO DE TERRENO VEGETAL Y SIEMBRA DE GRAMA NATURAL/ORNAMENTAL", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Cobertura vegetal y mantenimiento de grama", ["ARB033"]),
+             _rule(*_E6, "SISTEMA DE RIEGO POR ASPERSION/GOTEO CON ELECTROVALVULAS Y PROGRAMADOR", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Red de riego automatizado de áreas verdes (Motor V4)", [], cond="include_irrigation and include_comp", comp=True),
+         ]),
+    _kit("puentes_pontones", "70_Puentes_Pontones", "Puentes / Pontones Menores y Pasarelas", "Vialidad y Drenajes", 70,
+         {"span_length_m": 12.0, "deck_width_m": 7.5, "slab_thickness_m": 0.25, "abutment_vol_m3": 24.0},
+         [
+             _rule(*_E8, "ENCOFRADO DE MADERA TIPO RECTO EN PILAS, ESTRIBOS Y VIGAS DE PUENTES", "m2", "abutment_vol_m3 * 2.40", "Estribos/pilas = {qty:.2f} m²", "Encofrado estructural de estribos", ["CEN005", "CEN007"]),
+             _rule(*_E8, "ENCOFRADO DE MADERA TIPO RECTO EN LOSA DE TABLERO SOBRE VIGAS DE PUENTES", "m2", "span_length_m * deck_width_m", "{span_length_m:g}×{deck_width_m:g}m = {qty:.2f} m²", "Encofrado de tablero de puente", ["CEN004", "CEN006"]),
+             _rule(*_E3, "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2 PARA PUENTES", "kgf", "(abutment_vol_m3 + span_length_m * deck_width_m * slab_thickness_m) * 135.0", "Vol total × 135 kgf/m³ = {qty:.2f} kgf", "Armadura pesada en estribos, vigas y losa", ["M802111210", "U723110210", "CAR004"]),
+             _rule(*_E8, "CONCRETO DE Fc 250 A 300 KGF/CM2 PARA ESTRIBOS, VIGAS Y TABLERO DE PUENTE", "m3", "abutment_vol_m3 + span_length_m * deck_width_m * slab_thickness_m", "Estribos + tablero = {qty:.2f} m³", "Concreto estructural de puente", ["CF5411A1", "M339000125"]),
+             _rule(*_E8, "SUMINISTRO Y COLOCACION DE APOYOS ELASTOMERICOS DE NEOPRENO Y JUNTAS DE DILATACION", "m", "deck_width_m * 2.0", "2 juntas × {deck_width_m:g}m = {qty:.2f} ml", "Neoprenos y juntas metálicas de tablero (Motor V4)", [], cond="include_comp", comp=True),
+             _rule(*_E8, "SUMINISTRO E INSTALACION DE BARANDAS METALICAS VIALES Y PEATONALES EN PUENTE", "m", "span_length_m * 2.0", "2 bordes × {span_length_m:g}m = {qty:.2f} ml", "Barandas de protección lateral en tablero", ["CDF010"], cond="include_comp", comp=True),
+         ]),
 ]
 
 
@@ -530,7 +725,7 @@ def invalidate_kits_cache() -> None:
 
 
 def ensure_default_kits_seeded(db: Session) -> int:
-    """Inserta los 50 kits predeterminados si faltan en BD sin sobreescribir ediciones del admin."""
+    """Inserta los 70 kits predeterminados si faltan en BD sin sobreescribir ediciones del admin."""
     global _seeded_once
     if db is None:
         return 0

@@ -625,7 +625,7 @@ export default function UtilitiesModal({
               <div>
                 <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-violet-600" />
-                  Kits Constructivos COVENIN (50)
+                  Kits Constructivos COVENIN (Catálogo IA)
                 </span>
                 <span className="text-[11px] text-slate-500 block mt-0.5">
                   Edita las partidas acopladas, fórmulas geométricas y códigos preferidos de BD
