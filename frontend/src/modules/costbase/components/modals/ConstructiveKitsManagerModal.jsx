@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { budgetService } from '../../../../services/budgetService';
-import KitCatalogSearchPanel, { inferChapterCode } from './KitCatalogSearchPanel';
+import { costbaseDatabaseService } from '../../../../services/costbaseDatabaseService';
+import { useCostbaseSearch } from '../../hooks/useCostbaseSearch';
+import BudgetSearchModal from '../../../../pages/admin/budget_worksheet/BudgetSearchModal';
 
 const CHAPTER_TITLES = {
   E1: 'OBRAS PRELIMINARES',
@@ -53,6 +55,56 @@ const EMPTY_RULE = {
   quantity_estimated_if_default: true,
 };
 
+function inferChapterCode(item) {
+  const code = String(item?.CovPar || item?.CodPar || '').trim().toUpperCase();
+  const raw = String(item?.CodPar || '').trim().toUpperCase();
+  const desc = String(item?.Descri || '').toUpperCase();
+  if (desc.includes('TRANSPORTE') || desc.includes('BOTE DE ESCOMBROS') || code.startsWith('E9') || raw.startsWith('CPT') || raw.startsWith('V27E22') || raw === 'EOP245') return 'E9';
+  const direct = code.match(/^E([1-9])/);
+  if (direct) return `E${direct[1]}`;
+  const mMatch = code.match(/^M([1-9])/);
+  if (mMatch) {
+    if (code.startsWith('M319') || code.startsWith('M801') || code.startsWith('M803')) return 'E8';
+    if (code.startsWith('M31')) return 'E2';
+    if (code.startsWith('M802')) return 'E3';
+    return `E${mMatch[1]}`;
+  }
+  if (raw.startsWith('CMT') || desc.includes('EXCAVACION') || desc.includes('COMPACTACION') || desc.includes('PRESTAMO')) return 'E2';
+  if (raw.startsWith('CBA') || raw.startsWith('CPA') || raw.startsWith('EP1') || raw.startsWith('C')) return 'E8';
+  if (raw.startsWith('EIA') || raw.startsWith('EIL') || raw.startsWith('EIP') || raw.startsWith('EII')) return 'E5';
+  if (raw.startsWith('EST') || raw.startsWith('ESA') || raw.startsWith('EIN')) return 'E6';
+  if (raw.startsWith('EOP')) return 'E1';
+  return 'E4';
+}
+
+function buildRuleFromCatalogItem(item) {
+  const chapterCode = inferChapterCode(item);
+  const u = String(item?.UniPar || 'und').trim();
+  const uLow = u.toLowerCase();
+  let qty_formula = '1.0';
+  let calc_template = `{qty:.2f} ${u}`;
+  if (uLow === 'm2') { qty_formula = 'net_area'; calc_template = '{area_src} = {qty:.2f} m²'; }
+  else if (uLow === 'm3') { qty_formula = 'net_area * 0.15'; calc_template = '{net_area:.2f} m² × 0.15m = {qty:.2f} m³'; }
+  else if (uLow === 'm3xkm' || uLow === 'm3.km') { qty_formula = 'net_area * 0.15 * 1.30 * 15.0'; calc_template = 'Vol suelto × 15 km = {qty:.2f} m3xkm'; }
+  else if (uLow === 'm') { qty_formula = 'perimeter'; calc_template = 'Long. = {qty:.2f} ml'; }
+  else if (uLow === 'kgf') { qty_formula = 'net_area * 3.0'; calc_template = '{net_area:.2f} m² × 3.0 kgf/m² = {qty:.2f} kgf'; }
+  else if (uLow === 'vje') { qty_formula = 'max(1.0, round(net_area / 45.0))'; calc_template = 'Viajes estimados = {qty:.0f} vje'; }
+  else if (['und', 'pza', 'pto', 'sg', 'jgo'].includes(uLow)) { qty_formula = 'count'; calc_template = `{qty:.0f} ${uLow}`; }
+  return {
+    chapter_code: chapterCode,
+    chapter_title: CHAPTER_TITLES[chapterCode] || 'OBRAS COMPLEMENTARIAS',
+    description: String(item?.Descri || '').toUpperCase().trim(),
+    unit: u,
+    qty_formula,
+    calc_template,
+    reason: `Partida vinculada desde BD (${item?.CodPar})`,
+    preferred_codes: [String(item?.CodPar || '').trim()].filter(Boolean),
+    condition: 'always',
+    is_complementary: false,
+    quantity_estimated_if_default: true,
+  };
+}
+
 export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
   const [kits, setKits] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -67,29 +119,26 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
   const [testResult, setTestResult] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTargetRuleIdx, setPickerTargetRuleIdx] = useState(null);
+  const [databases, setDatabases] = useState([{ id: 'master', name: 'Base Maestra' }]);
+  const [activeSearchDb, setActiveSearchDb] = useState({ id: 'master', name: 'Base Maestra' });
 
-  const loadKits = async (keepSelectedId = null) => {
-    try {
-      setLoading(true);
-      const data = await budgetService.listConstructiveKits();
-      const rows = data.kits || [];
-      setKits(rows);
-      const targetId = keepSelectedId || selectedId || (rows[0]?.kit_id ?? null);
-      const found = rows.find((k) => k.kit_id === targetId) || rows[0];
-      if (found) {
-        selectKit(found, false);
-      }
-    } catch (err) {
-      toast.error(err.message || 'No se pudieron cargar los kits');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const catalogSearch = useCostbaseSearch({
+    databaseId: activeSearchDb?.id || 'master',
+    limit: 30,
+    autoSearch: pickerOpen,
+    debounceMs: 280,
+  });
 
   useEffect(() => {
-    if (isOpen) {
-      loadKits();
-    }
+    if (!isOpen) return;
+    loadKits();
+    costbaseDatabaseService.getAll().then((res) => {
+      const rows = Array.isArray(res?.databases) ? res.databases : [];
+      const list = rows.some((d) => d.id === 'master')
+        ? rows
+        : [{ id: 'master', name: 'Base Maestra' }, ...rows];
+      setDatabases(list);
+    }).catch(() => {});
   }, [isOpen]);
 
   const selectKit = (kit, newFlag = false) => {
@@ -129,52 +178,40 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
     });
   }, [kits, searchTerm, categoryFilter]);
 
-  const existingPreferredCodes = useMemo(() => {
-    const set = new Set();
-    for (const r of draft?.items_template || []) {
-      const codes = Array.isArray(r.preferred_codes)
-        ? r.preferred_codes
-        : String(r.preferred_codes || '').split(',').map((s) => s.trim()).filter(Boolean);
-      codes.forEach((c) => set.add(c));
-    }
-    return set;
-  }, [draft]);
-
-  const handleAddPartidaFromCatalog = (item, suggestedRule) => {
-    setDraft((prev) => ({
-      ...prev,
-      items_template: [...(prev.items_template || []), suggestedRule],
-    }));
-    toast.success(`Agregada "${item.CodPar}" al kit (recuerda Guardar Kit)`);
-  };
-
-  const handleLinkCatalogCode = (ruleIdx, item, replaceDescAndUnit = false) => {
+  const handleCatalogPick = (item) => {
     const code = String(item?.CodPar || '').trim();
     if (!code) return;
-    setDraft((prev) => {
-      const items = [...(prev.items_template || [])];
-      const current = items[ruleIdx];
-      if (!current) return prev;
-      const existing = Array.isArray(current.preferred_codes)
-        ? current.preferred_codes
-        : String(current.preferred_codes || '').split(',').map((s) => s.trim()).filter(Boolean);
-      const nextCodes = existing.includes(code) ? existing : [code, ...existing];
-      const nextRule = { ...current, preferred_codes: nextCodes };
-      if (replaceDescAndUnit) {
-        const ch = inferChapterCode(item);
-        nextRule.chapter_code = ch;
-        nextRule.chapter_title = CHAPTER_TITLES[ch] || nextRule.chapter_title;
-        nextRule.description = String(item.Descri || nextRule.description).toUpperCase().trim();
-        nextRule.unit = String(item.UniPar || nextRule.unit).trim();
-      }
-      items[ruleIdx] = nextRule;
-      return { ...prev, items_template: items };
-    });
-    toast.success(
-      replaceDescAndUnit
-        ? `Actualizada Partida #${ruleIdx + 1} con ${code}`
-        : `Código ${code} vinculado a Partida #${ruleIdx + 1}`
-    );
+    if (pickerTargetRuleIdx !== null && pickerTargetRuleIdx >= 0) {
+      setDraft((prev) => {
+        const items = [...(prev.items_template || [])];
+        const current = items[pickerTargetRuleIdx];
+        if (!current) return prev;
+        const existing = Array.isArray(current.preferred_codes)
+          ? current.preferred_codes
+          : String(current.preferred_codes || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const nextCodes = existing.includes(code) ? existing : [code, ...existing];
+        const nextRule = { ...current, preferred_codes: nextCodes };
+        if (!current.description?.trim()) {
+          const ch = inferChapterCode(item);
+          nextRule.chapter_code = ch;
+          nextRule.chapter_title = CHAPTER_TITLES[ch] || nextRule.chapter_title;
+          nextRule.description = String(item.Descri || '').toUpperCase().trim();
+          nextRule.unit = String(item.UniPar || current.unit).trim();
+        }
+        items[pickerTargetRuleIdx] = nextRule;
+        return { ...prev, items_template: items };
+      });
+      toast.success(`Código ${code} vinculado a Partida #${pickerTargetRuleIdx + 1}`);
+      setPickerOpen(false);
+      setPickerTargetRuleIdx(null);
+      return;
+    }
+
+    setDraft((prev) => ({
+      ...prev,
+      items_template: [...(prev.items_template || []), buildRuleFromCatalogItem(item)],
+    }));
+    toast.success(`Partida "${code}" agregada al kit (recuerda Guardar Kit)`);
   };
 
   const handleRuleChange = (idx, field, value) => {
@@ -485,14 +522,12 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
                         type="button"
                         onClick={() => {
                           setPickerTargetRuleIdx(null);
-                          setPickerOpen((v) => (pickerTargetRuleIdx !== null ? true : !v));
+                          setPickerOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 cursor-pointer"
                       >
                         <Database className="w-3.5 h-3.5" />
-                        {pickerOpen && pickerTargetRuleIdx === null
-                          ? 'Ocultar Buscador BD'
-                          : 'Buscar e Incluir de BD'}
+                        Buscar e Incluir de BD
                       </button>
                       <button
                         type="button"
@@ -509,21 +544,42 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
                     </div>
                   </div>
 
-                  <KitCatalogSearchPanel
+                  <BudgetSearchModal
                     isOpen={pickerOpen}
                     onClose={() => {
                       setPickerOpen(false);
                       setPickerTargetRuleIdx(null);
                     }}
-                    targetRuleIndex={pickerTargetRuleIdx}
-                    targetRuleDescription={
+                    activeDatabase={activeSearchDb}
+                    setActiveDatabase={setActiveSearchDb}
+                    databases={databases}
+                    showAiOption={false}
+                    showSharedOption={false}
+                    showBudgetSelector={false}
+                    modalTitle={
                       pickerTargetRuleIdx !== null
-                        ? draft?.items_template?.[pickerTargetRuleIdx]?.description || ''
-                        : ''
+                        ? `Vincular código BD a Partida #${pickerTargetRuleIdx + 1}`
+                        : 'Buscar e Incluir Partida al Kit'
                     }
-                    existingCodes={existingPreferredCodes}
-                    onAddPartida={handleAddPartidaFromCatalog}
-                    onLinkCode={handleLinkCatalogCode}
+                    includeButtonLabel={
+                      pickerTargetRuleIdx !== null ? 'Vincular' : 'Agregar al Kit'
+                    }
+                    zIndexClass="z-[100010]"
+                    searchQuery={catalogSearch.searchQuery}
+                    setSearchQuery={catalogSearch.setSearchQuery}
+                    searchCovenin={catalogSearch.searchCovenin}
+                    setSearchCovenin={catalogSearch.setSearchCovenin}
+                    searchDesc={catalogSearch.searchDesc}
+                    setSearchDesc={catalogSearch.setSearchDesc}
+                    searchInsumos={catalogSearch.searchInsumos}
+                    setSearchInsumos={catalogSearch.setSearchInsumos}
+                    searching={catalogSearch.isSearching}
+                    searchDatabase={catalogSearch.forceSearch}
+                    totalSearchResults={catalogSearch.totalResults}
+                    searchResults={catalogSearch.results}
+                    hasMoreSearchResults={catalogSearch.hasMore}
+                    loadMoreSearchResults={catalogSearch.loadMore}
+                    onAddItem={handleCatalogPick}
                   />
 
                   <div className="space-y-2">

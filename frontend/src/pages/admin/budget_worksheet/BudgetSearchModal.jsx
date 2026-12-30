@@ -15,6 +15,9 @@ export default function BudgetSearchModal({
   onOpenImportSharedPartida,
   showAiOption = true,
   showSharedOption = true,
+  showBudgetSelector = true,
+  modalTitle = 'Buscar Partida',
+  includeButtonLabel = 'Incluir',
   zIndexClass = 'z-50',
   searchQuery,
   setSearchQuery,
@@ -77,7 +80,7 @@ export default function BudgetSearchModal({
 
             <h2 className="m-0 text-sm sm:text-lg font-bold text-amber-900 flex items-center gap-1.5 truncate">
               <Search className="text-sky-600 shrink-0 hidden sm:inline" size={18} />
-              <span className="truncate">Buscar Partida</span>
+              <span className="truncate">{modalTitle}</span>
             </h2>
 
           </div>
@@ -155,6 +158,7 @@ export default function BudgetSearchModal({
                 </div>
 
                 {/* Sección 2: Presupuestos */}
+                {showBudgetSelector && (
                 <div className="mb-2">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                     Copiar de Presupuesto
@@ -192,6 +196,7 @@ export default function BudgetSearchModal({
                     )}
                   </div>
                 </div>
+                )}
 
                 {/* Opciones Adicionales */}
                 <div className="pt-2 border-t border-slate-100 flex flex-col gap-1">
@@ -255,6 +260,7 @@ export default function BudgetSearchModal({
           </div>
 
           {/* Selector Presupuestos Desktop */}
+          {showBudgetSelector && (
           <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm shadow-xs">
             <FileText size={14} className="text-slate-500 shrink-0" />
             <select
@@ -277,6 +283,7 @@ export default function BudgetSearchModal({
               ))}
             </select>
           </div>
+          )}
 
           {/* Botón Crear APU con IA Desktop */}
           {showAiOption && (
@@ -360,13 +367,25 @@ export default function BudgetSearchModal({
                     className="bg-white/80 border border-amber-600/10 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row gap-2.5 sm:gap-4 hover:border-sky-300 hover:shadow-md transition-all items-start sm:items-center justify-between"
                   >
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-mono text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                          {item.CovPar || item.CodPar}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        {item.CodPar && (
+                          <span className="font-mono text-[11px] font-bold text-slate-800 bg-slate-200/80 px-2 py-0.5 rounded">
+                            {item.CodPar}
+                          </span>
+                        )}
+                        {item.CovPar && item.CovPar !== item.CodPar && (
+                          <span className="font-mono text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                            {item.CovPar}
+                          </span>
+                        )}
                         <span className="text-[11px] font-semibold text-sky-700 bg-sky-100 px-2 py-0.5 rounded">
                           UND: {item.UniPar}
                         </span>
+                        {Number(item.PreUni || 0) > 0 && (
+                          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                            ${Number(item.PreUni).toFixed(2)}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs sm:text-[13px] text-amber-950 line-clamp-2 leading-relaxed m-0">
                         {item.Descri}
@@ -399,7 +418,7 @@ export default function BudgetSearchModal({
                         </>
                       ) : (
                         <>
-                          <Plus size={14} /> Incluir
+                          <Plus size={14} /> {includeButtonLabel}
                         </>
                       )}
                     </button>
