@@ -11,9 +11,11 @@ import {
   CheckCircle2,
   Sparkles,
   Loader2,
+  Database,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { budgetService } from '../../../../services/budgetService';
+import KitCatalogSearchPanel, { inferChapterCode } from './KitCatalogSearchPanel';
 
 const CHAPTER_TITLES = {
   E1: 'OBRAS PRELIMINARES',
@@ -63,6 +65,8 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
   const [draft, setDraft] = useState(null);
   const [paramsText, setParamsText] = useState('{}');
   const [testResult, setTestResult] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTargetRuleIdx, setPickerTargetRuleIdx] = useState(null);
 
   const loadKits = async (keepSelectedId = null) => {
     try {
@@ -94,6 +98,7 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
     setDraft(JSON.parse(JSON.stringify(kit)));
     setParamsText(JSON.stringify(kit.default_params || {}, null, 2));
     setTestResult(null);
+    setPickerTargetRuleIdx(null);
   };
 
   const handleStartNew = () => {
@@ -123,6 +128,54 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
       );
     });
   }, [kits, searchTerm, categoryFilter]);
+
+  const existingPreferredCodes = useMemo(() => {
+    const set = new Set();
+    for (const r of draft?.items_template || []) {
+      const codes = Array.isArray(r.preferred_codes)
+        ? r.preferred_codes
+        : String(r.preferred_codes || '').split(',').map((s) => s.trim()).filter(Boolean);
+      codes.forEach((c) => set.add(c));
+    }
+    return set;
+  }, [draft]);
+
+  const handleAddPartidaFromCatalog = (item, suggestedRule) => {
+    setDraft((prev) => ({
+      ...prev,
+      items_template: [...(prev.items_template || []), suggestedRule],
+    }));
+    toast.success(`Agregada "${item.CodPar}" al kit (recuerda Guardar Kit)`);
+  };
+
+  const handleLinkCatalogCode = (ruleIdx, item, replaceDescAndUnit = false) => {
+    const code = String(item?.CodPar || '').trim();
+    if (!code) return;
+    setDraft((prev) => {
+      const items = [...(prev.items_template || [])];
+      const current = items[ruleIdx];
+      if (!current) return prev;
+      const existing = Array.isArray(current.preferred_codes)
+        ? current.preferred_codes
+        : String(current.preferred_codes || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const nextCodes = existing.includes(code) ? existing : [code, ...existing];
+      const nextRule = { ...current, preferred_codes: nextCodes };
+      if (replaceDescAndUnit) {
+        const ch = inferChapterCode(item);
+        nextRule.chapter_code = ch;
+        nextRule.chapter_title = CHAPTER_TITLES[ch] || nextRule.chapter_title;
+        nextRule.description = String(item.Descri || nextRule.description).toUpperCase().trim();
+        nextRule.unit = String(item.UniPar || nextRule.unit).trim();
+      }
+      items[ruleIdx] = nextRule;
+      return { ...prev, items_template: items };
+    });
+    toast.success(
+      replaceDescAndUnit
+        ? `Actualizada Partida #${ruleIdx + 1} con ${code}`
+        : `Código ${code} vinculado a Partida #${ruleIdx + 1}`
+    );
+  };
 
   const handleRuleChange = (idx, field, value) => {
     setDraft((prev) => {
@@ -422,24 +475,56 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
                 </div>
 
                 {/* Items template */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold text-slate-800">
                       Partidas Acopladas del Kit ({(draft.items_template || []).length})
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          items_template: [...(prev.items_template || []), { ...EMPTY_RULE }],
-                        }))
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 rounded-lg border border-violet-200 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Agregar Partida
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickerTargetRuleIdx(null);
+                          setPickerOpen((v) => (pickerTargetRuleIdx !== null ? true : !v));
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 cursor-pointer"
+                      >
+                        <Database className="w-3.5 h-3.5" />
+                        {pickerOpen && pickerTargetRuleIdx === null
+                          ? 'Ocultar Buscador BD'
+                          : 'Buscar e Incluir de BD'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            items_template: [...(prev.items_template || []), { ...EMPTY_RULE }],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 rounded-lg border border-violet-200 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Partida Manual
+                      </button>
+                    </div>
                   </div>
+
+                  <KitCatalogSearchPanel
+                    isOpen={pickerOpen}
+                    onClose={() => {
+                      setPickerOpen(false);
+                      setPickerTargetRuleIdx(null);
+                    }}
+                    targetRuleIndex={pickerTargetRuleIdx}
+                    targetRuleDescription={
+                      pickerTargetRuleIdx !== null
+                        ? draft?.items_template?.[pickerTargetRuleIdx]?.description || ''
+                        : ''
+                    }
+                    existingCodes={existingPreferredCodes}
+                    onAddPartida={handleAddPartidaFromCatalog}
+                    onLinkCode={handleLinkCatalogCode}
+                  />
 
                   <div className="space-y-2">
                     {(draft.items_template || []).map((rule, idx) => (
@@ -501,13 +586,26 @@ export default function ConstructiveKitsManagerModal({ isOpen, onClose }) {
                           </div>
                           <div>
                             <label className="block text-[10px] text-slate-500">Códigos Preferidos BD (coma)</label>
-                            <input
-                              type="text"
-                              value={Array.isArray(rule.preferred_codes) ? rule.preferred_codes.join(', ') : (rule.preferred_codes || '')}
-                              onChange={(e) => handleRuleChange(idx, 'preferred_codes', e.target.value)}
-                              placeholder="Ej: M342010113, CP0002"
-                              className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded bg-white"
-                            />
+                            <div className="flex gap-1">
+                              <input
+                                type="text"
+                                value={Array.isArray(rule.preferred_codes) ? rule.preferred_codes.join(', ') : (rule.preferred_codes || '')}
+                                onChange={(e) => handleRuleChange(idx, 'preferred_codes', e.target.value)}
+                                placeholder="Ej: M342010113, CP0002"
+                                className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded bg-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPickerTargetRuleIdx(idx);
+                                  setPickerOpen(true);
+                                }}
+                                title="Buscar código en la Base de Datos para esta partida"
+                                className="px-2 py-1 text-[10px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded shrink-0 cursor-pointer"
+                              >
+                                <Search className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                           <div>
                             <label className="block text-[10px] text-slate-500">Condición</label>

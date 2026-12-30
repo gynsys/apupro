@@ -498,13 +498,16 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
 
     # --- 48..50 VIALIDAD Y DRENAJES COMPLEMENTARIOS ---
     _kit("pavimento_rigido", "48_Pavimento_Rigido", "Pavimento Rígido de Concreto", "Vialidad y Drenajes", 48,
-         {"area_m2": 300.0, "thickness_m": 0.18},
+         {"area_m2": 300.0, "thickness_m": 0.18, "base_thickness_m": 0.15, "transport_km": 15.0},
          [
-             _rule(*_E8, "CONSTRUCCION DE BASES Y SUB-BASES DE GRANZON NATURAL", "m3", "net_area * 0.15", "{net_area:.2f} m² × 0.15m = {qty:.2f} m³", "Base granular compactada", ["CBA024", "B02016"]),
+             _rule(*_E2, "EXCAVACION EN PRESTAMO Y SUMINISTRO DE MATERIAL DE PRESTAMO PARA SUB-BASE", "m3", "net_area * base_thickness_m", "{net_area:.2f} m² × {base_thickness_m:g}m = {qty:.2f} m³", "Material de préstamo seleccionado para sub-base", ["M312100000", "M212100000", "CMT075"], cond="include_comp", comp=True),
+             _rule(*_E2, "COMPACTACION DE RELLENOS Y SUB-BASE CON EQUIPO COMPACTADOR", "m3", "net_area * base_thickness_m", "{net_area:.2f} m² × {base_thickness_m:g}m = {qty:.2f} m³", "Compactación mecánica de base y préstamo", ["M317000000", "CMT049", "CF278269"], cond="include_comp", comp=True),
+             _rule(*_E8, "CONSTRUCCION DE BASE DE PIEDRA PICADA", "m3", "net_area * base_thickness_m", "{net_area:.2f} m² × {base_thickness_m:g}m = {qty:.2f} m³", "Base granular de piedra picada compactada", ["M319100000", "CBA004", "CBA003"]),
              _rule(*_E8, "ENCOFRADO DE MADERA TIPO RECTO EN BASES DE PAVIMENTO Y LOSAS", "m2", "perimeter * thickness_m", "Perím({perimeter:g}m) × {thickness_m:g}m = {qty:.2f} m²", "Formaleta lateral de losa vial", ["CEN008", "M341010114"]),
              _rule(*_E3, "SUMINISTRO, PREPARACION Y COLOCACION DE MALLA SOLDADA DE ACERO DE REFUERZO", "kgf", "net_area * 3.0", "{net_area:.2f} m² × 3.0 kgf/m² = {qty:.2f} kgf", "Refuerzo contra fisuración térmica", ["U723200210", "EAR009"]),
              _rule(*_E8, "CONCRETO DE F'C 250 KGF/CM2 A LOS 28 DIAS PARA LA CONSTRUCCION DE PAVIMENTOS", "m3", "net_area * thickness_m", "{net_area:.2f} m² × {thickness_m:g}m = {qty:.2f} m³", "Losa de pavimento rígido", ["EP1062", "EP1061"]),
              _rule(*_E8, "CORTE DE PAVIMENTO DE CONCRETO CON USO DE SIERRA CON DISCO DE DIAMANTE", "m", "max(10.0, net_area / 4.0)", "Juntas transversales/longitudinales = {qty:.2f} ml", "Corte aserrado de juntas de dilatación", ["HCO019", "INS036"], cond="include_comp", comp=True),
+             _rule(*_E9, "TRANSPORTE NO URBANO EN CAMIONES DE TIERRA, AGREGADOS Y ESCOMBROS EN ESTADO SUELTO", "m3xkm", "net_area * base_thickness_m * 1.30 * transport_km", "Vol suelto × {transport_km:g} km = {qty:.2f} m3xkm", "Acarreo de material granular / préstamo", ["CPT377", "CPT375"], cond="include_comp", comp=True),
          ]),
     _kit("canales_torrenteras", "49_Canales_Drenaje", "Canales y Torrenteras de Concreto", "Vialidad y Drenajes", 49,
          {"length_m": 30.0, "channel_width_m": 1.20, "channel_height_m": 0.80, "wall_thickness_m": 0.15},

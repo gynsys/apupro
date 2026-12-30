@@ -1173,5 +1173,33 @@ export const budgetService = {
       throw new Error(errorData.detail || 'Error al probar el kit en catálogo');
     }
     return response.json();
+  },
+
+  searchCatalogPartidas: async ({
+    search = '',
+    covenin = '',
+    databaseId = 'master',
+    onlyCoded = false,
+    limit = 30,
+    signal = null,
+  } = {}) => {
+    const params = new URLSearchParams();
+    params.set('database_id', databaseId || 'master');
+    params.set('limit', String(limit));
+    if (search && search.trim()) params.set('search', search.trim());
+    if (covenin && covenin.trim()) params.set('covenin', covenin.trim());
+    if (onlyCoded) params.set('only_coded', 'true');
+
+    const response = await fetch(`${API_URL}/cost360/items?${params.toString()}`, {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      signal,
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || 'Error al buscar partidas en la BD');
+    }
+    return response.json();
   }
 };
