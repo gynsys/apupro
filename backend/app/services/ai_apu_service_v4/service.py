@@ -25,6 +25,7 @@ def generate_apu_v4(
     deep_well_depth: Optional[float] = None,
     use_embeddings: bool = False,
     quantity: Optional[float] = None,
+    allow_llm_revision: bool = True,
 ) -> Dict[str, Any]:
     """
     Punto de entrada principal para el Motor v4.0 (Selección Base + Catálogo Cerrado).
@@ -101,7 +102,7 @@ def generate_apu_v4(
         apu=result,
         user_description=user_description,
         quantity=quantity,
-        allow_llm_revision=True,
+        allow_llm_revision=allow_llm_revision,
     )
 
     total_ms = (time.time() - t_start) * 1000.0

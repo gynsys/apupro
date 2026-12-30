@@ -15,7 +15,7 @@ import re
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 try:
     import google.generativeai as genai  # kept for now, SDK updated via requirements
@@ -32,14 +32,15 @@ except ImportError:
     genai_types = None
 import requests
 
+from app.crud.llm import decrypt_api_key, get_active_providers_for_use_case
 from app.db.base import SessionLocal
 from app.db.models.llm_provider import LLMProvider
-from app.crud.llm import decrypt_api_key
+from app.services.redis_cache_service import redis_cache
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# In-memory cache
+# In-memory cache & cross-worker cooldown state
 # ---------------------------------------------------------------------------
 
 _cache: Optional[List[LLMProvider]] = None
@@ -48,16 +49,44 @@ _cache_expiry: Optional[datetime] = None
 _CACHE_TTL_MINUTES = 5
 
 _cooldown_lock = threading.Lock()
+_gemini_config_lock = threading.Lock()
 _provider_cooldown_until: Dict[int, datetime] = {}
+_COOLDOWN_KEY_PREFIX = "costbase:llm:cooldown:"
+_GEMINI_TIMEOUT_SECS = 35
+
+
+def _cooldown_key(provider_id: int) -> str:
+    """Devuelve la clave Redis de enfriamiento para un proveedor LLM."""
+    return f"{_COOLDOWN_KEY_PREFIX}{provider_id}"
+
+
+def _get_redis_cooled_ids(provider_ids: List[int]) -> Set[int]:
+    """Consulta en Redis qué proveedores están en enfriamiento entre todos los workers."""
+    if not provider_ids:
+        return set()
+    client = redis_cache._get_client()
+    if client is None:
+        return set()
+    try:
+        keys = [_cooldown_key(pid) for pid in provider_ids]
+        values = client.mget(keys)
+        return {pid for pid, val in zip(provider_ids, values) if val is not None}
+    except Exception as exc:
+        logger.warning(f"[LLM] No se pudo leer cooldown en Redis: {exc}")
+        return set()
 
 
 def _ordered_available_providers(providers: List[LLMProvider]) -> List[LLMProvider]:
-    """Filtra proveedores en enfriamiento manteniendo el orden de prioridad; si todos lo están, devuelve todos."""
+    """Filtra proveedores en enfriamiento (Redis + memoria) manteniendo la prioridad; si todos lo están, devuelve todos."""
+    if not providers:
+        return []
     now = datetime.utcnow()
+    redis_cooled = _get_redis_cooled_ids([p.id for p in providers if getattr(p, "id", None) is not None])
     with _cooldown_lock:
         active = [
             p for p in providers
-            if p.id not in _provider_cooldown_until or now >= _provider_cooldown_until[p.id]
+            if p.id not in redis_cooled
+            and (p.id not in _provider_cooldown_until or now >= _provider_cooldown_until[p.id])
         ]
         if active:
             return active
@@ -65,15 +94,24 @@ def _ordered_available_providers(providers: List[LLMProvider]) -> List[LLMProvid
 
 
 def _clear_provider_cooldown(provider: LLMProvider) -> None:
-    if getattr(provider, "id", None) is None:
+    """Limpia el estado de enfriamiento del proveedor en memoria y Redis tras una llamada exitosa."""
+    pid = getattr(provider, "id", None)
+    if pid is None:
         return
     with _cooldown_lock:
-        _provider_cooldown_until.pop(provider.id, None)
+        _provider_cooldown_until.pop(pid, None)
+    client = redis_cache._get_client()
+    if client is not None:
+        try:
+            client.delete(_cooldown_key(pid))
+        except Exception as exc:
+            logger.warning(f"[LLM] No se pudo limpiar cooldown en Redis para provider {pid}: {exc}")
 
 
 def _record_provider_failure(provider: LLMProvider, exc: Exception) -> None:
-    """Pone en enfriamiento temporal al proveedor cuando falla por saldo/cuota/rate-limit para saltar al siguiente."""
-    if getattr(provider, "id", None) is None:
+    """Pone en enfriamiento compartido (Redis + memoria) al proveedor cuando falla por saldo/cuota/rate-limit/timeout."""
+    pid = getattr(provider, "id", None)
+    if pid is None:
         return
     err_lower = str(exc or "").lower()
     cooldown_secs = 0
@@ -81,13 +119,19 @@ def _record_provider_failure(provider: LLMProvider, exc: Exception) -> None:
         cooldown_secs = 600
     elif any(tok in err_lower for tok in ("429", "rate limit", "too many requests", "503", "unavailable")):
         cooldown_secs = 90
-    elif any(tok in err_lower for tok in ("timed out", "timeout")):
+    elif any(tok in err_lower for tok in ("timed out", "timeout", "deadline")):
         cooldown_secs = 120
 
     if cooldown_secs > 0:
         until = datetime.utcnow() + timedelta(seconds=cooldown_secs)
         with _cooldown_lock:
-            _provider_cooldown_until[provider.id] = until
+            _provider_cooldown_until[pid] = until
+        client = redis_cache._get_client()
+        if client is not None:
+            try:
+                client.setex(_cooldown_key(pid), cooldown_secs, "1")
+            except Exception as redis_exc:
+                logger.warning(f"[LLM] No se pudo guardar cooldown en Redis para provider {pid}: {redis_exc}")
         logger.warning(
             "[LLM] '%s' (priority=%s) en enfriamiento por %ds tras error; las próximas llamadas saltarán directo a la siguiente prioridad.",
             provider.display_name,
@@ -114,7 +158,6 @@ def _load_providers(use_case: str = "all") -> List[LLMProvider]:
 
     db = SessionLocal()
     try:
-        from app.crud.llm import get_active_providers_for_use_case
         providers = get_active_providers_for_use_case(db, use_case)
         _cache = providers
         _cache_use_case = use_case
@@ -126,13 +169,21 @@ def _load_providers(use_case: str = "all") -> List[LLMProvider]:
 
 
 def invalidate_llm_cache() -> None:
-    """Call this after any CRUD operation on llm_providers to force cache refresh."""
+    """Call this after any CRUD operation on llm_providers to force cache and cooldown refresh."""
     global _cache, _cache_use_case, _cache_expiry
     _cache = None
     _cache_use_case = None
     _cache_expiry = None
     with _cooldown_lock:
         _provider_cooldown_until.clear()
+    client = redis_cache._get_client()
+    if client is not None:
+        try:
+            keys = list(client.scan_iter(match=f"{_COOLDOWN_KEY_PREFIX}*"))
+            if keys:
+                client.delete(*keys)
+        except Exception as exc:
+            logger.warning(f"[LLM] No se pudieron limpiar cooldowns en Redis: {exc}")
     logger.info("[LLM] Cache and cooldowns invalidated.")
 
 
@@ -156,7 +207,12 @@ def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_p
 
     # Prefer new SDK (supports AQ. key format)
     if GENAI_NEW:
-        client = genai_new.Client(api_key=api_key)
+        if not prompt or not isinstance(prompt, str):
+            raise ValueError("El prompt para Gemini es obligatorio.")
+        client_kwargs: Dict[str, object] = {"api_key": api_key}
+        if hasattr(genai_types, "HttpOptions"):
+            client_kwargs["http_options"] = genai_types.HttpOptions(timeout=_GEMINI_TIMEOUT_SECS * 1000)
+        client = genai_new.Client(**client_kwargs)
         config = genai_types.GenerateContentConfig(
             system_instruction=system_instruction,
             response_mime_type="application/json" if expect_json else "text/plain",
@@ -185,20 +241,25 @@ def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_p
                     raise
         raise ValueError("Gemini falló tras 3 intentos por congestión del proveedor.")
     elif genai is not None:
-        # Fallback to old SDK
-        genai.configure(api_key=api_key)
+        if not prompt or not isinstance(prompt, str):
+            raise ValueError("El prompt para Gemini es obligatorio.")
         gen_config_kwargs = {
             "temperature": 0.0,
             "max_output_tokens": 8192,
         }
         if expect_json:
             gen_config_kwargs["response_mime_type"] = "application/json"
-        model = genai.GenerativeModel(
-            model_name,
-            system_instruction=system_instruction,
-            generation_config=genai.GenerationConfig(**gen_config_kwargs),
+        with _gemini_config_lock:
+            genai.configure(api_key=api_key)
+            model = genai.GenerativeModel(
+                model_name,
+                system_instruction=system_instruction,
+                generation_config=genai.GenerationConfig(**gen_config_kwargs),
+            )
+        response = model.generate_content(
+            prompt,
+            request_options={"timeout": _GEMINI_TIMEOUT_SECS},
         )
-        response = model.generate_content(prompt)
         if not response or not hasattr(response, "text") or not response.text:
             raise ValueError("Gemini returned empty or blocked response.")
         return response.text.strip()

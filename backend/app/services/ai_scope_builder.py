@@ -504,6 +504,7 @@ def _generate_v4_for_item_worker(
             context=ctx,
             use_embeddings=False,
             quantity=quantity,
+            allow_llm_revision=False,
         )
     finally:
         try:
