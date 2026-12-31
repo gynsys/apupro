@@ -141,6 +141,16 @@ def safe_eval_condition(condition: Optional[str], env: Dict[str, Any]) -> bool:
         return False
 
 
+_ASSUMED_RATIO_KEYS = {
+    "fc_kg_cm2",
+    "bulking_factor",
+    "steel_ratio_kg_m2",
+    "steel_ratio_kg_m3",
+    "purlin_ratio_kg_m2",
+    "sheet_weight_kg_m2",
+}
+
+
 def build_kit_env(
     default_params: Dict[str, Any],
     user_params: Dict[str, Any],
@@ -152,11 +162,17 @@ def build_kit_env(
     un kit declarativo (`area`, `net_area`, `perimeter`, `volume`, `wall_net`, etc.).
     """
     merged: Dict[str, Any] = dict(default_params or {})
-    any_explicit = False
+    any_explicit_measure = False
     for k, v in (user_params or {}).items():
         if v is not None and v != "":
             merged[k] = v
-            any_explicit = True
+            if (
+                not isinstance(v, bool)
+                and k not in _ASSUMED_RATIO_KEYS
+            ):
+                num_val, is_nan = _to_float(v, 0.0)
+                if not is_nan and num_val >= 0:
+                    any_explicit_measure = True
 
     env: Dict[str, Any] = {
         "pi": math.pi,
@@ -245,7 +261,7 @@ def build_kit_env(
     env.setdefault("needs_primer", include_complementary)
     env.setdefault("needs_repair", env["is_rehab"])
 
-    return env, area_src, (not any_explicit)
+    return env, area_src, (not any_explicit_measure)
 
 
 def evaluate_declarative_kit(
@@ -255,6 +271,7 @@ def evaluate_declarative_kit(
     user_params: Dict[str, Any],
     work_type: str = "rehab",
     include_complementary: bool = True,
+    require_explicit_dimensions: bool = False,
 ) -> List[Dict[str, Any]]:
     """Expande un kit almacenado en BD evaluando condiciones y fórmulas de cada partida."""
     if not items_template:
@@ -276,13 +293,19 @@ def evaluate_declarative_kit(
         if is_comp and not include_complementary and tpl.get("condition") == "include_comp":
             continue
 
-        qty = safe_eval_numeric(str(tpl.get("qty_formula") or "1.0"), env, default=1.0)
+        if require_explicit_dimensions and all_assumed:
+            qty = 0.0
+            calc_txt = "Sin medidas en el prompt (por computar)"
+        else:
+            qty = safe_eval_numeric(str(tpl.get("qty_formula") or "1.0"), env, default=1.0)
+            fmt_ctx = {**env, "qty": qty, "area_src": area_src}
+            raw_calc = str(tpl.get("calc_template") or "{area_src} -> {qty:.2f}")
+            try:
+                calc_txt = raw_calc.format_map(fmt_ctx)
+            except Exception:
+                calc_txt = f"{qty:.2f} {tpl.get('unit') or 'und'}"
+
         fmt_ctx = {**env, "qty": qty, "area_src": area_src}
-        raw_calc = str(tpl.get("calc_template") or "{area_src} -> {qty:.2f}")
-        try:
-            calc_txt = raw_calc.format_map(fmt_ctx)
-        except Exception:
-            calc_txt = f"{qty:.2f} {tpl.get('unit') or 'und'}"
 
         raw_desc = str(tpl.get("description") or "").strip().upper()
         if not raw_desc:
@@ -311,7 +334,11 @@ def evaluate_declarative_kit(
             "description": desc,
             "unit": str(tpl.get("unit") or "und").strip()[:20],
             "quantity": qty,
-            "quantity_estimated": bool(tpl.get("quantity_estimated_if_default", all_assumed)) if all_assumed else bool(tpl.get("always_estimated", False)),
+            "quantity_estimated": (
+                True
+                if (require_explicit_dimensions and all_assumed)
+                else (bool(tpl.get("quantity_estimated_if_default", all_assumed)) if all_assumed else bool(tpl.get("always_estimated", False)))
+            ),
             "calculation": calc_txt[:240],
             "is_complementary": is_comp,
             "reason": str(tpl.get("reason") or f"Partida del kit {kit_id}").strip()[:240],

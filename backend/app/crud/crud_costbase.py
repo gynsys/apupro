@@ -772,6 +772,49 @@ def get_apu_equipments(db: Session, item_code: str):
         .filter(CostAPUEquipment.CodPar == item_code).all()
 
 
+_TABULADOR_LABOR_RE = re.compile(r"^\d+-")
+_MOB_LABOR_RE = re.compile(r"^MOB\d+", re.IGNORECASE)
+_GARBAGE_LABOR_TOKENS = {"nan", "none", "null", ""}
+
+
+def sanitize_apu_labor_pairs(pairs: List[Tuple[Any, Any]]) -> List[Tuple[Any, Any]]:
+    """
+    Limpia filas corruptas ('DESCRIPCION DE LA PARTIDA:', 'nan', cant <= 0) y elimina
+    cuadrillas heredadas 'MOB...' duplicadas cuando la partida ya posee tabulador oficial.
+    """
+    if not pairs:
+        return []
+
+    cleaned: List[Tuple[Any, Any]] = []
+    for rel, lab in pairs:
+        cod = str(getattr(rel, "CodIns", None) or getattr(rel, "codigo", None) or "").strip()
+        desc = str(getattr(lab, "Descri", None) or getattr(rel, "descripcion", None) or "").strip()
+        qty = float(getattr(rel, "CanIns", None) or getattr(rel, "cantidad", 0.0) or 0.0)
+        if not cod or cod.upper().startswith("DESCRIPCION"):
+            continue
+        if cod.lower() in _GARBAGE_LABOR_TOKENS or desc.lower() in _GARBAGE_LABOR_TOKENS:
+            continue
+        if qty <= 0.0:
+            continue
+        cleaned.append((rel, lab))
+
+    has_tabulador = any(
+        _TABULADOR_LABOR_RE.match(str(getattr(rel, "CodIns", None) or getattr(rel, "codigo", None) or "").strip())
+        for rel, _ in cleaned
+    )
+    has_mob = any(
+        _MOB_LABOR_RE.match(str(getattr(rel, "CodIns", None) or getattr(rel, "codigo", None) or "").strip())
+        for rel, _ in cleaned
+    )
+    if has_tabulador and has_mob:
+        cleaned = [
+            (rel, lab)
+            for rel, lab in cleaned
+            if not _MOB_LABOR_RE.match(str(getattr(rel, "CodIns", None) or getattr(rel, "codigo", None) or "").strip())
+        ]
+    return cleaned
+
+
 def get_apu_labors(db: Session, item_code: str):
     if _is_complementary_master_item(db, item_code):
         rows = db.query(
@@ -786,16 +829,18 @@ def get_apu_labors(db: Session, item_code: str):
             _PUBLIC_COST_LAB_TBL,
             PublicCostAPULabor.CodIns == PublicCostLabor.CodMan,
         ).filter(PublicCostAPULabor.CodPar == item_code).all()
-        return [
+        pairs = [
             (
                 CostAPULabor(CodPar=r.CodPar, CodIns=r.CodIns, CanIns=r.CanIns),
                 CostLabor(CodMan=r.CodMan, Descri=r.Descri, Jornal=r.Jornal, Bono=r.Bono),
             )
             for r in rows
         ]
-    return db.query(CostAPULabor, CostLabor)\
+        return sanitize_apu_labor_pairs(pairs)
+    pairs = db.query(CostAPULabor, CostLabor)\
         .join(CostLabor, CostAPULabor.CodIns == CostLabor.CodMan)\
         .filter(CostAPULabor.CodPar == item_code).all()
+    return sanitize_apu_labor_pairs(pairs)
 
 _RESOURCE_CATALOG_CACHE: Dict[Tuple[str, str, bool], Tuple[float, List[Dict[str, Any]]]] = {}
 _RESOURCE_CACHE_TTL_SEC: float = 120.0

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.logging import logger
+from app.crud.crud_costbase import sanitize_apu_labor_pairs
 from app.db.arko_base import ArkoSessionLocal
 from app.db.base import SessionLocal
 from app.db.models.arko import ArkoAdmin
@@ -49,6 +50,18 @@ from app.services.llm_router import call_llm_json
 
 _SAFE_SCHEMA_RE = re.compile(r"^[a-zA-Z0-9_]+$")
 _DEFAULT_MATCH_THRESHOLD = 0.55
+_COUNTABLE_UNITS = {"und", "pza", "jgo", "sg"}
+
+
+def _are_units_compatible(unit_a: Optional[str], unit_b: Optional[str]) -> bool:
+    """Valida compatibilidad de unidades para impedir reemplazos silenciosos m3<->m2 o m<->und."""
+    na = _normalize_unit(unit_a)
+    nb = _normalize_unit(unit_b)
+    if not na or not nb:
+        return True
+    if na == nb:
+        return True
+    return na in _COUNTABLE_UNITS and nb in _COUNTABLE_UNITS
 
 
 def resolve_catalog_schema(db: Session, database_id: str) -> str:
@@ -266,12 +279,18 @@ REGLAS TÉCNICAS:
 2. {complementary_rule}
 3. USO OBLIGATORIO DE KITS:
    - Si el usuario describe un elemento constructivo del catálogo (ej. losa maciza, losa nervada, zapata/fundación, vigas/columnas, escalera, pared de bloques, tabique drywall, piso, pintura, impermeabilización, techo metálico, reja/portón, baño, circuito eléctrico, demolición/bote, pisos modernos, tubería PPR/polipropileno/termofusión, muro de gaviones/gravedad, repavimentación asfáltica, alcantarilla con cabezales, aceras/brocales o reparación estructural):
-     * Ponlo en `"kits"` con su `"kit_id"` exacto y extrae TODAS las medidas dadas (`area_m2`, `length_m`, `width_m`, `height_m`, `thickness_m`, `thickness_cm`, `diameter_m`, `diameter_mm`, `openings_area_m2`, etc.).
+     * Ponlo en `"kits"` con su `"kit_id"` exacto.
+     * **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas, extráelas en `params` (`area_m2`, `length_m`, `width_m`, `height_m`, `thickness_m`, `thickness_cm`, `diameter_m`, `diameter_mm`, `openings_area_m2`, etc.). Si el usuario **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo los flags/tipos como `"element_kind": "ambos"`, `"material"`, sin inventar números).
      * IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas (ej. puerta 2.10×0.80 m), calcula `openings_area_m2` (ej. `1.68`) y pon `door_count: 1` si corresponde; si da largo y ancho, pásalos en `length_m` y `width_m`/`height_m`.
+     * REGLA ANTI-SOLAPAMIENTO DE KITS:
+       - Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
+       - En reparaciones/saneamientos de elementos existentes (ej. reparación estructural de vigas/columnas), usa `reparacion_estructural` y NO agregues `vigas_columnas` salvo construcción/vaciado completo de vigas o columnas nuevas.
+       - Cuando `vigas_columnas` aplique a vigas Y columnas nuevas a la vez, usa `"element_kind": "ambos"` (o dos entradas separadas si sus dimensiones difieren).
+       - En `demolicion_excavacion_bote`, usa `"action": "estructural"` para concreto armado estructural (`m3`), `"demolicion"` para pisos/sobrepisos (`m2`) y `"excavacion"` para excavación en tierra (`m3`).
      * NO repitas dentro de `"chapters"` las partidas que ya expandirá automáticamente ese kit (encofrado, acero, concreto, friso, cabezales, riego, pasivador, etc.).
 4. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
    - Únicamente si hay actividades que no encajen en ningún `kit_id`, agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
-   - Aplica también aquí cálculo geométrico y descuento de vanos (COVENIN E41/E46), documentándolo en `calculation`.
+   - Si el usuario NO dio medidas ni cantidades para una partida libre, pon `"quantity": 0.0` y `"quantity_estimated": true` (NUNCA inventes áreas ni cantidades). Si sí dio dimensiones, calcula el metrado y documéntalo en `calculation`.
 
 Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 {{
@@ -324,6 +343,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         work_type=effective_wt,
         include_complementary=include_complementary,
         db=db,
+        require_explicit_dimensions=True,
     )
     merged_chapters = _merge_kit_and_free_chapters(kit_chapters, raw_chapters)
     if not merged_chapters:
@@ -455,11 +475,9 @@ def preview_ai_scope_budget(
                     continue
                 unit = _normalize_unit(raw_it.get("unit")) or "und"
                 try:
-                    qty = max(0.0, float(raw_it.get("quantity") or 1.0))
+                    qty = max(0.0, float(raw_it.get("quantity") if raw_it.get("quantity") is not None else 0.0))
                 except (TypeError, ValueError):
-                    qty = 1.0
-                if qty <= 0:
-                    qty = 1.0
+                    qty = 0.0
 
                 pref_codes = [
                     str(c).strip()
@@ -544,9 +562,16 @@ def preview_ai_scope_budget(
             chosen = (
                 next((c for c in cands if c.get("cod_par") == sel_code), None)
                 if sel_code
-                else cands[0]
+                else next((c for c in cands if _are_units_compatible(entry["unit"], c.get("unit"))), None)
             )
-            if chosen and float(chosen.get("score") or 0.0) >= _DEFAULT_MATCH_THRESHOLD:
+            if (
+                chosen
+                and float(chosen.get("score") or 0.0) >= _DEFAULT_MATCH_THRESHOLD
+                and (
+                    chosen.get("match_type") == "code"
+                    or _are_units_compatible(entry["unit"], chosen.get("unit"))
+                )
+            ):
                 entry["selected_cod_par"] = chosen["cod_par"]
                 matched_cod_pars.append(chosen["cod_par"])
             else:
@@ -692,13 +717,16 @@ def _copy_cost_item_apu(db: Session, db_item: BudgetItem, cost_item: CostItem) -
             depreciacion=eq.Deprec or 1.0,
         ))
 
-    for lab in cost_item.apu_labors:
+    clean_labor_pairs = sanitize_apu_labor_pairs(
+        [(lab, lab.labor) for lab in cost_item.apu_labors]
+    )
+    for lab, labor_catalog in clean_labor_pairs:
         db.add(DBLabor(
             budget_item_id=db_item.id,
             codigo=lab.CodIns,
-            descripcion=lab.labor.Descri if lab.labor else "",
-            jornal=(lab.labor.Jornal if (lab.labor and lab.labor.Jornal is not None) else 0.0),
-            bono=(lab.labor.Bono if (lab.labor and lab.labor.Bono is not None) else 0.0),
+            descripcion=labor_catalog.Descri if labor_catalog else "",
+            jornal=(labor_catalog.Jornal if (labor_catalog and labor_catalog.Jornal is not None) else 0.0),
+            bono=(labor_catalog.Bono if (labor_catalog and labor_catalog.Bono is not None) else 0.0),
             cantidad=lab.CanIns or 0.0,
         ))
 
@@ -726,6 +754,7 @@ def commit_ai_scope_budget(
     database_id: str = "master",
     mode: str = "create",
     budget_id: Optional[str] = None,
+    prompt: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Crea el presupuesto (o agrega partidas a uno existente) desde la previsualización aprobada.
@@ -766,7 +795,7 @@ def commit_ai_scope_budget(
                     _generate_v4_for_item_worker,
                     str(active_items[idx].get("description") or ""),
                     str(active_items[idx].get("unit") or "und"),
-                    float(active_items[idx].get("quantity") or 1.0),
+                    max(1.0, float(active_items[idx].get("quantity") or 1.0)),
                     work_type,
                     database_id,
                 ): idx
@@ -801,6 +830,7 @@ def commit_ai_scope_budget(
             budget = Budget(
                 user_id=user_id,
                 name=(budget_name or "Presupuesto Generado con IA").strip()[:200],
+                description=(prompt or "").strip()[:2000] or None,
                 project_name=(project_name or budget_name or "").strip()[:200] or None,
                 client_name=(client_name or "").strip()[:200] or None,
                 company_name=(company_name or "").strip()[:200] or None,
@@ -856,7 +886,7 @@ def commit_ai_scope_budget(
                     cov_par=cov[:80] if cov else None,
                     description=(cost_item.Descri or desc).strip(),
                     unit=(cost_item.UniPar or raw.get("unit") or "und")[:20],
-                    quantity=float(raw.get("quantity") or 1.0),
+                    quantity=float(raw.get("quantity")) if raw.get("quantity") is not None else 0.0,
                     performance=perf,
                     order=start_order + idx,
                     is_chapter=False,
@@ -881,7 +911,7 @@ def commit_ai_scope_budget(
                 cov_par="S/C",
                 description=desc,
                 unit=str(raw.get("unit") or v4_partida.get("unidad") or "und")[:20],
-                quantity=float(raw.get("quantity") or 1.0),
+                quantity=float(raw.get("quantity")) if raw.get("quantity") is not None else 0.0,
                 performance=v4_perf,
                 order=start_order + idx,
                 is_chapter=False,

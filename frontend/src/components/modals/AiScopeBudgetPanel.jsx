@@ -254,6 +254,7 @@ export default function AiScopeBudgetPanel({
       const res = await budgetService.commitAiScopeBudget({
         mode,
         budget_id: budgetId,
+        prompt: prompt.trim() || null,
         budget_name: finalName,
         project_name: finalName,
         client_name: budgetSettings?.client_name || null,
@@ -602,11 +603,15 @@ export default function AiScopeBudgetPanel({
                         </span>
                       </div>
                       <span className="text-[10px] font-semibold text-slate-500">
-                        {it.selected_cod_par && it.unit_price > 0
-                          ? `$ ${Number(it.unit_price).toFixed(2)} c/u`
-                          : isLlm
-                          ? 'P.U. vía IA'
-                          : '—'}
+                        {it.quantity_estimated && Number(it.quantity) === 0 ? (
+                          <span className="text-amber-700 font-bold">Por medir</span>
+                        ) : it.selected_cod_par && it.unit_price > 0 ? (
+                          `$ ${Number(it.unit_price).toFixed(2)} c/u`
+                        ) : isLlm ? (
+                          'P.U. vía IA'
+                        ) : (
+                          '—'
+                        )}
                       </span>
                     </div>
                   </div>

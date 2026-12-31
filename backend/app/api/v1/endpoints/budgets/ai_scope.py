@@ -82,7 +82,7 @@ class AIScopeItemIn(BaseModel):
     cov_par: str = ""
     description: str
     unit: str = "und"
-    quantity: float = 1.0
+    quantity: float = Field(0.0, ge=0.0)
     performance: float = 1.0
     selected_cod_par: Optional[str] = None
 
@@ -90,6 +90,7 @@ class AIScopeItemIn(BaseModel):
 class AIScopeCommitRequest(BaseModel):
     mode: str = Field("create", pattern="^(create|append)$")
     budget_id: Optional[str] = None
+    prompt: Optional[str] = None
     budget_name: str = Field("Presupuesto Generado con IA", min_length=1, max_length=200)
     project_name: Optional[str] = None
     client_name: Optional[str] = None
@@ -361,6 +362,7 @@ def commit_ai_scope(
             database_id=payload.database_id,
             mode=payload.mode,
             budget_id=payload.budget_id,
+            prompt=payload.prompt,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

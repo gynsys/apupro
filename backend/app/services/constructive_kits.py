@@ -114,12 +114,14 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
     _kit("vigas_columnas", "04_Vigas_Columnas", "Vigas de Carga y Columnas", "Estructura", 4,
          {"element_kind": "viga", "count": 4, "length_m": 4.0, "section_b_m": 0.30, "section_h_m": 0.40, "steel_ratio_kg_m3": 130.0},
          [
-             _rule(*_E3, "ENCOFRADO DE MADERA TIPO RECTO, ACABADO CORRIENTE EN VIGAS DE CARGA", "m2", "count * length_m * (section_b_m + 2 * section_h_m)", "{count:g}×{length_m:g}m × perím = {qty:.2f} m²", "Encofrado lateral e inferior de vigas", ["M342010112", "EEN023"], cond="element_kind != 'columna'"),
-             _rule(*_E3, "ENCOFRADO DE MADERA, TIPO RECTO, ACABADO CORRIENTE, EN COLUMNAS", "m2", "count * length_m * 2 * (section_b_m + section_h_m)", "{count:g}×{length_m:g}m × perím = {qty:.2f} m²", "Encofrado 4 caras de columnas", ["EEN002", "INS170"], cond="element_kind == 'columna'"),
-             _rule(*_E3, "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2", "kgf", "count * length_m * section_b_m * section_h_m * steel_ratio_kg_m3", "Vol × {steel_ratio_kg_m3:g} kgf/m³ = {qty:.2f} kgf", "Acero longitudinal y estribos", ["M802111210", "U723110210", "CAR004"]),
-             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS, ACABADO CORRIENTE, PARA VIGAS DE CARGA", "m3", "count * length_m * section_b_m * section_h_m", "{count:g}×{length_m:g}×{section_b_m:g}×{section_h_m:g} = {qty:.2f} m³", "Concreto en vigas", ["M332000125", "M332000225"], cond="element_kind != 'columna'"),
-             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS, ACABADO CORRIENTE, PARA COLUMNAS", "m3", "count * length_m * section_b_m * section_h_m", "{count:g}×{length_m:g}×{section_b_m:g}×{section_h_m:g} = {qty:.2f} m³", "Concreto en columnas", ["M331100125", "M331200125"], cond="element_kind == 'columna'"),
-         ]),
+             _rule(*_E3, "ENCOFRADO DE MADERA TIPO RECTO, ACABADO CORRIENTE EN VIGAS DE CARGA", "m2", "count * length_m * (section_b_m + 2 * section_h_m)", "{count:g}×{length_m:g}m × perím = {qty:.2f} m²", "Encofrado lateral e inferior de vigas", ["M342010112", "EEN023"], cond="element_kind == 'viga' or element_kind == 'ambos'"),
+             _rule(*_E3, "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2 EN VIGAS DE CARGA", "kgf", "count * length_m * section_b_m * section_h_m * steel_ratio_kg_m3", "Vol × {steel_ratio_kg_m3:g} kgf/m³ = {qty:.2f} kgf", "Acero longitudinal y estribos en vigas", ["M802111210", "U723110210", "CAR004"], cond="element_kind == 'viga' or element_kind == 'ambos'"),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS, ACABADO CORRIENTE, PARA VIGAS DE CARGA", "m3", "count * length_m * section_b_m * section_h_m", "{count:g}×{length_m:g}×{section_b_m:g}×{section_h_m:g} = {qty:.2f} m³", "Concreto en vigas", ["M332000125", "M332000225"], cond="element_kind == 'viga' or element_kind == 'ambos'"),
+             _rule(*_E3, "ENCOFRADO DE MADERA, TIPO RECTO, ACABADO CORRIENTE, EN COLUMNAS", "m2", "count * length_m * 2 * (section_b_m + section_h_m)", "{count:g}×{length_m:g}m × perím = {qty:.2f} m²", "Encofrado 4 caras de columnas", ["EEN002", "INS170"], cond="element_kind == 'columna' or element_kind == 'ambos'"),
+             _rule(*_E3, "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2 EN COLUMNAS", "kgf", "count * length_m * section_b_m * section_h_m * steel_ratio_kg_m3", "Vol × {steel_ratio_kg_m3:g} kgf/m³ = {qty:.2f} kgf", "Acero longitudinal y estribos en columnas", ["M802111210", "U723110210", "CAR004"], cond="element_kind == 'columna' or element_kind == 'ambos'"),
+             _rule(*_E3, "CONCRETO DE Fc 250 kgf/cm2 A LOS 28 DIAS, ACABADO CORRIENTE, PARA COLUMNAS", "m3", "count * length_m * section_b_m * section_h_m", "{count:g}×{length_m:g}×{section_b_m:g}×{section_h_m:g} = {qty:.2f} m³", "Concreto en columnas", ["M331100125", "M331200125"], cond="element_kind == 'columna' or element_kind == 'ambos'"),
+         ],
+         description="Vigas y/o columnas de concreto armado (element_kind: 'viga' | 'columna' | 'ambos')"),
     _kit("escalera", "05_Escalera", "Escalera de Concreto Armado", "Estructura", 5,
          {"width_m": 1.20, "inclined_length_m": 4.20, "thickness_m": 0.15, "steel_ratio_kg_m3": 110.0},
          [
@@ -218,11 +220,13 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
     _kit("demolicion_excavacion_bote", "15_Demol_Bote", "Demolición / Carga y Bote", "Preliminares", 15,
          {"action": "demolicion", "area_m2": 30.0, "thickness_m": 0.10, "bulking_factor": 1.30},
          [
-             _rule(*_E1, "DEMOLICION DE SOBRE PISOS DE CONCRETO HASTA 10 CM", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Demolición superficial de piso/placa", ["EOP295", "9353853F"], cond="action != 'excavacion'"),
+             _rule(*_E1, "DEMOLICION DE SOBRE PISOS DE CONCRETO HASTA 10 CM", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Demolición superficial de piso/placa", ["EOP295", "9353853F"], cond="action != 'excavacion' and action != 'estructural'"),
+             _rule(*_E1, "DEMOLICION DE MIEMBROS DE CONCRETO ARMADO CON EQUIPO LIVIANO", "m3", "volume", "Vol estructura = {qty:.2f} m³", "Demolición localizada de vigas/columnas de concreto", ["M132112000", "M132122000", "B01009"], cond="action == 'estructural'"),
              _rule(*_E2, "EXCAVACION EN TIERRA A MANO PARA ASIENTO DE FUNDACIONES, ZANJAS, ETC.", "m3", "volume", "Vol banco = {qty:.2f} m³", "Excavación en volumen", ["M311110150"], cond="action == 'excavacion'"),
              _rule(*_E2, "CARGA A MANO DE MATERIAL PROVENIENTE DE LAS DEMOLICIONES", "m3", "volume * bulking_factor", "{volume:.2f} m³ × {bulking_factor:g} = {qty:.2f} m³", "Carga de escombros sueltos", ["M136010000", "EOP001"]),
              _rule(*_E9, "TRANSPORTE Y BOTE DE ESCOMBROS HASTA 50 KMS", "m3", "volume * bulking_factor", "{qty:.2f} m³ sueltos", "Transporte y descarga en botadero", ["V27E22", "V02003", "TOR322"]),
-         ]),
+         ],
+         description="Demolición (action: 'demolicion' pisos | 'estructural' vigas/columnas | 'excavacion' tierra), carga y bote"),
 
     # --- 16..22 ESPECIALIZADOS E INFRAESTRUCTURA INICIAL ---
     _kit("pisos_modernos", "16_Pisos_Modernos", "Pisos Modernos (Microcemento / Epóxico / SPC)", "Albañilería y Acabados", 16,
@@ -814,14 +818,21 @@ KIT_METADATA: List[Dict[str, Any]] = [
 KIT_CATALOG_PROMPT_GUIDE: str = build_kit_prompt_guide(db=None)
 
 
+_SHARED_LOGISTICS_CODES = {
+    "V27E22", "V02003", "EOP245", "V02607", "M136010000", "EOP001", "EP1051", "EMT022", "CMT073",
+}
+
+
 def expand_detected_kits(
     detected_kits: List[Dict[str, Any]],
     work_type: str = "rehab",
     include_complementary: bool = True,
     db: Optional[Session] = None,
+    require_explicit_dimensions: bool = False,
 ) -> List[Dict[str, Any]]:
     """
-    Expande los kits constructivos detectados en capítulos COVENIN y partidas con cómputo calculado.
+    Expande los kits constructivos detectados en capítulos COVENIN y partidas con cómputo calculado,
+    consolidando partidas idénticas o logísticas compartidas entre múltiples kits.
     """
     if not detected_kits:
         return []
@@ -844,10 +855,42 @@ def expand_detected_kits(
             user_params=params,
             work_type=work_type,
             include_complementary=include_complementary,
+            require_explicit_dimensions=require_explicit_dimensions,
         )
         for it in expanded_items:
             key = (it["chapter_code"], it["chapter_title"])
-            chapters_map.setdefault(key, []).append({
+            bucket = chapters_map.setdefault(key, [])
+            norm_desc = " ".join(str(it["description"] or "").upper().split())
+            norm_unit = str(it["unit"] or "").strip().lower()
+            pref_0 = (it["preferred_codes"] or [""])[0]
+
+            duplicate = None
+            for prev in bucket:
+                prev_desc = " ".join(str(prev["description"] or "").upper().split())
+                prev_unit = str(prev["unit"] or "").strip().lower()
+                prev_pref_0 = (prev.get("preferred_codes") or [""])[0]
+                same_desc = (prev_desc == norm_desc and prev_unit == norm_unit)
+                same_shared_logistics = (
+                    pref_0 in _SHARED_LOGISTICS_CODES
+                    and prev_pref_0 == pref_0
+                    and prev_unit == norm_unit
+                )
+                if same_desc or same_shared_logistics:
+                    duplicate = prev
+                    break
+
+            if duplicate is not None:
+                # Si dos kits distintos generan el mismo bote/logística con idéntico volumen,
+                # evitar duplicar el volumen; si difieren y no son del mismo kit, consolidar sumando.
+                same_qty = abs(float(duplicate["quantity"] or 0.0) - float(it["quantity"] or 0.0)) < 0.02
+                if duplicate.get("kit_id") == kit_id or (pref_0 in _SHARED_LOGISTICS_CODES and same_qty):
+                    duplicate["quantity"] = round(max(float(duplicate["quantity"] or 0.0), float(it["quantity"] or 0.0)), 4)
+                else:
+                    duplicate["quantity"] = round(float(duplicate["quantity"] or 0.0) + float(it["quantity"] or 0.0), 4)
+                    duplicate["calculation"] = f"{duplicate['calculation']} + {it['calculation']}"[:240]
+                continue
+
+            bucket.append({
                 "description": it["description"],
                 "unit": it["unit"],
                 "quantity": it["quantity"],
