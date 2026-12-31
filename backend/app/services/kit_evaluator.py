@@ -116,17 +116,19 @@ def _eval_ast_node(node: ast.AST, env: Dict[str, Any]) -> Any:
     raise ValueError(f"Expresión AST no soportada: {type(node).__name__}")
 
 
-def safe_eval_numeric(expr: str, env: Dict[str, Any], default: float = 1.0) -> float:
-    """Evalúa una expresión matemática segura devolviendo float positivo."""
+def safe_eval_numeric(expr: str, env: Dict[str, Any], default: float = 1.0, allow_zero: bool = False) -> float:
+    """Evalúa una expresión matemática segura devolviendo float positivo (o 0.0 si allow_zero)."""
     clean = str(expr or "").strip()
     if not clean:
-        return default
+        return 0.0 if (allow_zero and default <= 0) else default
     try:
         tree = ast.parse(clean, mode="eval")
         res = float(_eval_ast_node(tree, env))
+        if allow_zero and res <= 0:
+            return 0.0
         return round(max(0.01, res), 2) if res > 0 else round(max(0.01, default), 2)
     except Exception:
-        return round(max(0.01, default), 2)
+        return 0.0 if (allow_zero and default <= 0) else round(max(0.01, default), 2)
 
 
 def safe_eval_condition(condition: Optional[str], env: Dict[str, Any]) -> bool:
@@ -163,6 +165,7 @@ def build_kit_env(
     """
     merged: Dict[str, Any] = dict(default_params or {})
     any_explicit_measure = False
+    explicit_numeric_keys = set()
     for k, v in (user_params or {}).items():
         if v is not None and v != "":
             merged[k] = v
@@ -171,8 +174,9 @@ def build_kit_env(
                 and k not in _ASSUMED_RATIO_KEYS
             ):
                 num_val, is_nan = _to_float(v, 0.0)
-                if not is_nan and num_val >= 0:
+                if not is_nan and num_val > 0:
                     any_explicit_measure = True
+                    explicit_numeric_keys.add(k)
 
     env: Dict[str, Any] = {
         "pi": math.pi,
@@ -293,11 +297,19 @@ def evaluate_declarative_kit(
         if is_comp and not include_complementary and tpl.get("condition") == "include_comp":
             continue
 
+        raw_formula = str(tpl.get("qty_formula") or "1.0").strip()
+        explicit_zero_formula = raw_formula in {"0", "0.0"}
         if require_explicit_dimensions and all_assumed:
             qty = 0.0
             calc_txt = "Sin medidas en el prompt (por computar)"
+        elif require_explicit_dimensions and raw_formula == "extra_steel_kgf" and (
+            float(env.get("extra_steel_kgf") or 0.0) <= 0.0
+            or "extra_steel_kgf" not in (user_params or {})
+        ):
+            qty = 0.0
+            calc_txt = "Reposición de acero/estribos (por computar en kgf)"
         else:
-            qty = safe_eval_numeric(str(tpl.get("qty_formula") or "1.0"), env, default=1.0)
+            qty = safe_eval_numeric(raw_formula, env, default=(0.0 if explicit_zero_formula else 1.0), allow_zero=explicit_zero_formula)
             fmt_ctx = {**env, "qty": qty, "area_src": area_src}
             raw_calc = str(tpl.get("calc_template") or "{area_src} -> {qty:.2f}")
             try:
@@ -336,7 +348,7 @@ def evaluate_declarative_kit(
             "quantity": qty,
             "quantity_estimated": (
                 True
-                if (require_explicit_dimensions and all_assumed)
+                if ((require_explicit_dimensions and all_assumed) or qty <= 0.0)
                 else (bool(tpl.get("quantity_estimated_if_default", all_assumed)) if all_assumed else bool(tpl.get("always_estimated", False)))
             ),
             "calculation": calc_txt[:240],

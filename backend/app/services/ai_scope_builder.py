@@ -180,6 +180,116 @@ def _apply_access_constraints_to_chapters(
     return [by_code[c] for c in sorted_codes if by_code[c]["items"]]
 
 
+_STRUCTURAL_ELEMENT_TOKENS: Dict[str, Tuple[str, ...]] = {
+    "viga": ("VIGA", "VIGAS", "DINTEL", "DINTELES"),
+    "columna": ("COLUMNA", "COLUMNAS", "PILAR", "PILARES"),
+    "losa": ("LOSA", "LOSAS", "BALCON", "BALCÓN", "PLACA"),
+    "pared": ("PARED", "PAREDES", "MURO", "MUROS", "TABIQUE"),
+    "piso": ("PISO", "PISOS", "SOBREPISO"),
+    "puente": ("PUENTE", "PUENTES"),
+}
+
+
+def _is_structural_element_compatible(target_desc: str, cand_desc: str) -> bool:
+    """Impide cruzar elementos distintos (ej. partida en VIGAS contra BD en COLUMNAS/PAREDES)."""
+    t_up = str(target_desc or "").upper()
+    c_up = str(cand_desc or "").upper()
+    target_groups = {
+        grp for grp, kws in _STRUCTURAL_ELEMENT_TOKENS.items()
+        if any(re.search(rf"\b{re.escape(k)}\b", t_up) for k in kws)
+    }
+    if not target_groups:
+        return True
+    cand_groups = {
+        grp for grp, kws in _STRUCTURAL_ELEMENT_TOKENS.items()
+        if any(re.search(rf"\b{re.escape(k)}\b", c_up) for k in kws)
+    }
+    if not cand_groups:
+        return True
+    if target_groups & cand_groups:
+        return True
+    return False
+
+
+def _resolve_structural_element_kind(
+    clean_prompt: str,
+    visual_diagnosis: str,
+    clean_clarifs: Dict[str, str],
+    raw_kind: str = "",
+) -> str:
+    """Determina si la reparación estructural corresponde a viga, columna, losa o general."""
+    combined = " ".join([clean_prompt, visual_diagnosis, " ".join(clean_clarifs.values())]).lower()
+    has_viga = bool(re.search(r"\bvigas?\b|\bdintel(?:es)?\b", combined))
+    has_col = bool(re.search(r"\bcolumnas?\b|\bpilar(?:es)?\b", combined))
+    has_losa = bool(re.search(r"\blosas?\b|\bbalc[oó]n(?:es)?\b", combined))
+
+    if has_viga and not has_col:
+        return "viga"
+    if has_col and not has_viga:
+        return "columna"
+    if has_losa and not has_col and not has_viga:
+        return "losa"
+    norm_raw = (raw_kind or "").strip().lower()
+    if norm_raw in {"viga", "columna", "losa", "general"}:
+        return norm_raw
+    return "general"
+
+
+def _apply_structural_repair_guards(
+    chapters: List[Dict[str, Any]],
+    element_kind: Optional[str],
+    include_steel_pending: bool = False,
+) -> List[Dict[str, Any]]:
+    """
+    Asegura coherencia del kit `reparacion_estructural` frente a reglas heredadas en BD:
+    - Evita que B05003 ('REPICADO EN COLUMNAS') o EOP085 ('PAREDES') apliquen a vigas/losas.
+    - Incorpora partida de acero de refuerzo en '0.0 (Por medir)' si aplica reposición sin kgf indicados.
+    """
+    if not element_kind and not include_steel_pending:
+        return chapters
+
+    by_code: Dict[str, Dict[str, Any]] = {c["chapter_code"]: c for c in chapters}
+    has_steel_item = False
+
+    for ch in chapters:
+        for it in (ch.get("items") or []):
+            desc_up = str(it.get("description") or "").upper()
+            if "ACERO DE REFUERZO" in desc_up:
+                has_steel_item = True
+            if element_kind and ("REPICADO" in desc_up or "DEMOLICION DE CONCRETO DETERIORADO" in desc_up):
+                prefs = [str(c).strip() for c in (it.get("preferred_codes") or []) if str(c).strip()]
+                if element_kind == "columna":
+                    it["description"] = "REPICADO EN COLUMNAS DE CONCRETO DETERIORADAS"
+                    it["preferred_codes"] = ["B05003"]
+                elif element_kind == "viga":
+                    it["description"] = "REPICADO Y DEMOLICION DE CONCRETO DETERIORADO EN VIGAS DE CONCRETO ARMADO"
+                    it["preferred_codes"] = [c for c in prefs if c not in {"B05003", "EOP085"}]
+                elif element_kind == "losa":
+                    it["description"] = "REPICADO Y DEMOLICION DE CONCRETO DETERIORADO EN LOSAS / BORDES DE CONCRETO ARMADO"
+                    it["preferred_codes"] = [c for c in prefs if c not in {"B05003", "EOP085"}]
+                else:
+                    it["description"] = "REPICADO Y DEMOLICION DE CONCRETO DETERIORADO EN ELEMENTOS ESTRUCTURALES"
+                    it["preferred_codes"] = [c for c in prefs if c not in {"B05003", "EOP085"}]
+
+    if include_steel_pending and not has_steel_item:
+        e3_bucket = by_code.setdefault("E3", {"chapter_code": "E3", "chapter_title": "ESTRUCTURAS", "items": []})
+        e3_bucket["items"].append({
+            "description": "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2",
+            "unit": "kgf",
+            "quantity": 0.0,
+            "quantity_estimated": True,
+            "calculation": "Reposición de estribos/acero corroído (por computar en kgf)",
+            "is_complementary": False,
+            "reason": "Reposición de sección de cabilla/estribos corroídos",
+            "preferred_codes": ["M802111210", "U723110210", "CAR004"],
+            "kit_id": "reparacion_estructural",
+        })
+
+    order = ["E1", "E2", "E3", "E4", "E5", "E6", "E8", "E9"]
+    sorted_codes = sorted(by_code.keys(), key=lambda c: (order.index(c) if c in order else 99, c))
+    return [by_code[c] for c in sorted_codes if by_code[c]["items"]]
+
+
 def _are_units_compatible(unit_a: Optional[str], unit_b: Optional[str]) -> bool:
     """Valida compatibilidad de unidades para impedir reemplazos silenciosos m3<->m2 o m<->und."""
     na = _normalize_unit(unit_a)
@@ -352,6 +462,116 @@ def _merge_kit_and_free_chapters(
     return [by_code[c] for c in sorted_codes if by_code[c]["items"]]
 
 
+_STRUCTURAL_ELEMENT_TOKENS: Dict[str, Tuple[str, ...]] = {
+    "viga": ("VIGA", "VIGAS", "DINTEL", "DINTELES"),
+    "columna": ("COLUMNA", "COLUMNAS", "PILAR", "PILARES"),
+    "losa": ("LOSA", "LOSAS", "BALCON", "BALCÓN", "PLACA"),
+    "pared": ("PARED", "PAREDES", "MURO", "MUROS", "TABIQUE"),
+    "piso": ("PISO", "PISOS", "SOBREPISO"),
+    "puente": ("PUENTE", "PUENTES"),
+}
+
+
+def _is_structural_element_compatible(target_desc: str, cand_desc: str) -> bool:
+    """Impide cruzar elementos distintos (ej. partida en VIGAS contra BD en COLUMNAS/PAREDES)."""
+    t_up = str(target_desc or "").upper()
+    c_up = str(cand_desc or "").upper()
+    target_groups = {
+        grp for grp, kws in _STRUCTURAL_ELEMENT_TOKENS.items()
+        if any(re.search(rf"\b{re.escape(k)}\b", t_up) for k in kws)
+    }
+    if not target_groups:
+        return True
+    cand_groups = {
+        grp for grp, kws in _STRUCTURAL_ELEMENT_TOKENS.items()
+        if any(re.search(rf"\b{re.escape(k)}\b", c_up) for k in kws)
+    }
+    if not cand_groups:
+        return True
+    if target_groups & cand_groups:
+        return True
+    return False
+
+
+def _resolve_structural_element_kind(
+    clean_prompt: str,
+    visual_diagnosis: str,
+    clean_clarifs: Dict[str, str],
+    raw_kind: str = "",
+) -> str:
+    """Determina si la reparación estructural corresponde a viga, columna, losa o general."""
+    combined = " ".join([clean_prompt, visual_diagnosis, " ".join(clean_clarifs.values())]).lower()
+    has_viga = bool(re.search(r"\bvigas?\b|\bdintel(?:es)?\b", combined))
+    has_col = bool(re.search(r"\bcolumnas?\b|\bpilar(?:es)?\b", combined))
+    has_losa = bool(re.search(r"\blosas?\b|\bbalc[oó]n(?:es)?\b", combined))
+
+    if has_viga and not has_col:
+        return "viga"
+    if has_col and not has_viga:
+        return "columna"
+    if has_losa and not has_col and not has_viga:
+        return "losa"
+    norm_raw = (raw_kind or "").strip().lower()
+    if norm_raw in {"viga", "columna", "losa", "general"}:
+        return norm_raw
+    return "general"
+
+
+def _apply_structural_repair_guards(
+    chapters: List[Dict[str, Any]],
+    element_kind: Optional[str],
+    include_steel_pending: bool = False,
+) -> List[Dict[str, Any]]:
+    """
+    Asegura coherencia del kit `reparacion_estructural` frente a reglas heredadas en BD:
+    - Evita que B05003 ('REPICADO EN COLUMNAS') o EOP085 ('PAREDES') apliquen a vigas/losas.
+    - Incorpora partida de acero de refuerzo en '0.0 (Por medir)' si aplica reposición sin kgf indicados.
+    """
+    if not element_kind and not include_steel_pending:
+        return chapters
+
+    by_code: Dict[str, Dict[str, Any]] = {c["chapter_code"]: c for c in chapters}
+    has_steel_item = False
+
+    for ch in chapters:
+        for it in (ch.get("items") or []):
+            desc_up = str(it.get("description") or "").upper()
+            if "ACERO DE REFUERZO" in desc_up:
+                has_steel_item = True
+            if element_kind and ("REPICADO" in desc_up or "DEMOLICION DE CONCRETO DETERIORADO" in desc_up):
+                prefs = [str(c).strip() for c in (it.get("preferred_codes") or []) if str(c).strip()]
+                if element_kind == "columna":
+                    it["description"] = "REPICADO EN COLUMNAS DE CONCRETO DETERIORADAS"
+                    it["preferred_codes"] = ["B05003"]
+                elif element_kind == "viga":
+                    it["description"] = "REPICADO Y DEMOLICION DE CONCRETO DETERIORADO EN VIGAS DE CONCRETO ARMADO"
+                    it["preferred_codes"] = [c for c in prefs if c not in {"B05003", "EOP085"}]
+                elif element_kind == "losa":
+                    it["description"] = "REPICADO Y DEMOLICION DE CONCRETO DETERIORADO EN LOSAS / BORDES DE CONCRETO ARMADO"
+                    it["preferred_codes"] = [c for c in prefs if c not in {"B05003", "EOP085"}]
+                else:
+                    it["description"] = "REPICADO Y DEMOLICION DE CONCRETO DETERIORADO EN ELEMENTOS ESTRUCTURALES"
+                    it["preferred_codes"] = [c for c in prefs if c not in {"B05003", "EOP085"}]
+
+    if include_steel_pending and not has_steel_item:
+        e3_bucket = by_code.setdefault("E3", {"chapter_code": "E3", "chapter_title": "ESTRUCTURAS", "items": []})
+        e3_bucket["items"].append({
+            "description": "SUMINISTRO, PREPARACION Y COLOCACION DE ACERO DE REFUERZO Fy 4200 kgf/cm2",
+            "unit": "kgf",
+            "quantity": 0.0,
+            "quantity_estimated": True,
+            "calculation": "Reposición de estribos/acero corroído (por computar en kgf)",
+            "is_complementary": False,
+            "reason": "Reposición de sección de cabilla/estribos corroídos",
+            "preferred_codes": ["M802111210", "U723110210", "CAR004"],
+            "kit_id": "reparacion_estructural",
+        })
+
+    order = ["E1", "E2", "E3", "E4", "E5", "E6", "E8", "E9"]
+    sorted_codes = sorted(by_code.keys(), key=lambda c: (order.index(c) if c in order else 99, c))
+    return [by_code[c] for c in sorted_codes if by_code[c]["items"]]
+
+
 def decompose_scope_with_llm(
     prompt: str,
     work_type: str = "auto",
@@ -447,7 +667,8 @@ REGLAS TÉCNICAS:
 3. ACCESO / TRABAJO EN ALTURA: {access_hint}
 4. USO OBLIGATORIO DE KITS:
    - Si el usuario describe (o la foto muestra) un elemento constructivo del catálogo, ponlo en `"kits"` con su `"kit_id"` exacto.
-   - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "ambos"`, `"access_method": "rapel"`, sin números inventados).
+   - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "viga"`, `"include_steel": true`, `"access_method": "rapel"`, NUNCA números estimados de una foto).
+   - Para `reparacion_estructural`, especifica siempre `"element_kind": "viga" | "columna" | "losa" | "general"` según el elemento real observado/descrito, e `"include_steel": true/false`; NO incluyas `area_m2` ni `extra_steel_kgf` si el usuario no escribió esos valores numéricos.
    - IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas, calcula `openings_area_m2` y `door_count`.
    - REGLA ANTI-SOLAPAMIENTO DE KITS:
      * Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
@@ -516,20 +737,61 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         detected = "rehab"
 
     effective_wt = detected if norm_wt == "auto" else norm_wt
+    visual_diagnosis = str(raw.get("visual_diagnosis") or "").strip()[:500]
+    user_text_only = f"{clean_prompt} {' '.join(clean_clarifs.values())}".strip()
+    user_has_any_digits = bool(re.search(r"\d", user_text_only))
+    user_has_steel_kg = bool(re.search(r"\b\d+(?:[.,]\d+)?\s*(?:kg|kgf|kilogramos?|kilos?)\b", user_text_only, re.IGNORECASE))
+
     raw_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
+    repair_element_kind: Optional[str] = None
+    include_steel_pending = False
+    _KIT_FLAG_PARAMS = {"element_kind", "access_method", "action", "shoring", "include_steel", "include_frp", "has_demolition", "include_subbase", "include_finish"}
+
     for rk in raw_kits:
         if not isinstance(rk, dict):
             continue
         k_id = str(rk.get("kit_id") or "").strip().lower()
         k_params = rk.setdefault("params", {}) if isinstance(rk.get("params"), dict) else {}
+        if not user_has_any_digits:
+            for pk in list(k_params.keys()):
+                if pk not in _KIT_FLAG_PARAMS and isinstance(k_params.get(pk), (int, float)) and not isinstance(k_params.get(pk), bool):
+                    k_params.pop(pk, None)
+
         if k_id == "fachada_rapel_guindolas" and effective_access in {"rapel", "guindola"}:
             k_params["access_method"] = effective_access
-        if k_id == "reparacion_estructural" and clean_clarifs:
+        if k_id == "reparacion_estructural":
+            repair_element_kind = _resolve_structural_element_kind(
+                clean_prompt,
+                visual_diagnosis,
+                clean_clarifs,
+                str(k_params.get("element_kind") or ""),
+            )
+            k_params["element_kind"] = repair_element_kind
             steel_ans = str(clean_clarifs.get("reposicion_acero") or "").lower()
-            if "sin sustituir" in steel_ans or "no" == steel_ans.strip():
+            no_steel = "sin sustituir" in steel_ans or steel_ans.strip() == "no"
+            if no_steel:
+                k_params["include_steel"] = False
                 k_params["extra_steel_kgf"] = 0.0
+            elif not user_has_steel_kg:
+                k_params["extra_steel_kgf"] = 0.0
+                wants_steel = k_params.get("include_steel")
+                if wants_steel is None:
+                    combined_steel_txt = f"{user_text_only} {visual_diagnosis}".lower()
+                    wants_steel = bool(re.search(r"\b(estribos?|cabillas?|acero|armadura|refuerzo|corrosi[oó]n|oxid)\b", combined_steel_txt))
+                include_steel_pending = bool(wants_steel)
+                k_params["include_steel"] = include_steel_pending
 
     raw_chapters = raw.get("chapters") if isinstance(raw.get("chapters"), list) else []
+    if not user_has_any_digits:
+        for ch in raw_chapters:
+            if not isinstance(ch, dict):
+                continue
+            for it in (ch.get("items") or []):
+                if isinstance(it, dict):
+                    it["quantity"] = 0.0
+                    it["quantity_estimated"] = True
+                    it["calculation"] = "Sin medidas en el prompt (por computar)"
+
     kit_chapters = expand_detected_kits(
         raw_kits,
         work_type=effective_wt,
@@ -538,6 +800,11 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         require_explicit_dimensions=True,
     )
     merged_chapters = _merge_kit_and_free_chapters(kit_chapters, raw_chapters)
+    merged_chapters = _apply_structural_repair_guards(
+        merged_chapters,
+        element_kind=repair_element_kind,
+        include_steel_pending=include_steel_pending,
+    )
     merged_chapters = _apply_access_constraints_to_chapters(merged_chapters, effective_access)
     if not merged_chapters:
         raise ValueError("No se pudieron identificar partidas válidas en la descripción suministrada.")
@@ -708,12 +975,21 @@ def preview_ai_scope_budget(
                     if str(c).strip()
                 ]
                 pref_hit = next(
-                    (pref_catalog_map[c] for c in pref_codes if c in pref_catalog_map),
+                    (
+                        pref_catalog_map[c]
+                        for c in pref_codes
+                        if c in pref_catalog_map
+                        and _is_structural_element_compatible(desc, pref_catalog_map[c].get("description") or "")
+                    ),
                     None,
                 )
 
                 candidates = find_candidates(db, description=desc, unit=unit, limit=10)
-                prioritized = _apply_erm_priority(candidates, effective_wt)
+                compat_candidates = [
+                    c for c in candidates
+                    if _is_structural_element_compatible(desc, c.get("description") or "")
+                ]
+                prioritized = _apply_erm_priority(compat_candidates, effective_wt)
 
                 if pref_hit is not None:
                     direct_cand = {
