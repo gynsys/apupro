@@ -419,9 +419,24 @@ def decompose_scope_with_llm(
     )
 
     kit_guide = build_kit_prompt_guide(db=db) if db is not None else KIT_CATALOG_PROMPT_GUIDE
+    prompt_for_llm = clean_prompt or "Analizar según las imágenes adjuntas de la obra."
+    clarifying_rule = (
+        'YA SE RECIBIERON ACLARATORIAS DEL USUARIO: devuelve `"clarifying_questions": []`.'
+        if has_clarifications
+        else (
+            'Si falta algún dato clave para delimitar bien el alcance (máximo 3-4 preguntas concretas, sin obviedades), '
+            'inclúyelas en `"clarifying_questions"`. Ejemplos útiles: (a) si la foto/texto sugiere trabajo en altura y acceso '
+            'está en \'auto\': preguntar si es con Andamios, Rapel, Guíndolas o Escalera (`id: "acceso_altura"`); '
+            '(b) si en la foto se ven daños adicionales (pared, pintura, baranda) alrededor de la reparación principal: '
+            'preguntar si se incluyen o solo el elemento estructural; (c) si hay estribos/cabillas corroídas sin aclarar '
+            'sustitución: preguntar si se sustituye acero (`id: "reposicion_acero"`) o solo limpieza/pasivación; '
+            '(d) si no se dieron medidas: ofrecer campo corto opcional (`allow_custom: true`). '
+            'Si el alcance ya está completamente claro, devuelve `[]`.'
+        )
+    )
 
     llm_prompt = f"""DESCRIPCIÓN DE LA OBRA SOLICITADA POR EL USUARIO:
-"{clean_prompt or 'Analizar según las imágenes adjuntas de la obra.'}"
+"{prompt_for_llm}"
 {vision_note}{clarif_block}
 CATÁLOGO OFICIAL DE KITS CONSTRUCTIVOS DISPONIBLES (ÚSALOS SIEMPRE QUE APLIQUEN):
 {kit_guide}
@@ -444,7 +459,7 @@ REGLAS TÉCNICAS:
    - Únicamente si hay actividades que no encajen en ningún `kit_id`, agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
    - Si el usuario NO dio medidas ni cantidades para una partida libre, pon `"quantity": 0.0` y `"quantity_estimated": true`.
 6. PREGUNTAS DE DELIMITACIÓN (`clarifying_questions`):
-   - {"YA SE RECIBIERON ACLARATORIAS DEL USUARIO: devuelve `\"clarifying_questions\": []`." if has_clarifications else "Si falta algún dato clave para delimitar bien el alcance (máximo 3-4 preguntas concretas, sin obviedades), inclúyelas en `\"clarifying_questions\"`. Ejemplos útiles: (a) si la foto/texto sugiere trabajo en altura y acceso está en 'auto': preguntar si es con Andamios, Rapel, Guíndolas o Escalera (`id: \"acceso_altura\"`); (b) si en la foto se ven daños adicionales (pared, pintura, baranda) alrededor de la reparación principal: preguntar si se incluyen o solo el elemento estructural; (c) si hay estribos/cabillas corroídas sin aclarar sustitución: preguntar si se sustituye acero (`id: \"reposicion_acero\"`) o solo limpieza/pasivación; (d) si no se dieron medidas: ofrecer campo corto opcional (`allow_custom: true`). Si el alcance ya está completamente claro, devuelve `[]`."}
+   - {clarifying_rule}
 
 Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 {{
