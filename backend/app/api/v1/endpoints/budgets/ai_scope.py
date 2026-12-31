@@ -55,10 +55,13 @@ def _ensure_ai_scope_access(user: ArkoAdmin) -> None:
 
 
 class AIScopePreviewRequest(BaseModel):
-    prompt: str = Field(..., min_length=10, max_length=4000)
+    prompt: str = Field("", max_length=4000)
     work_type: str = Field("auto", pattern="^(auto|rehab|new)$")
     database_id: str = Field("master", max_length=120)
     include_complementary: bool = True
+    images: List[str] = Field(default_factory=list, max_length=3)
+    access_method: str = Field("auto", pattern="^(auto|nivel_piso|escalera|andamios|rapel|guindola)$")
+    clarifications: Dict[str, str] = Field(default_factory=dict)
 
 
 class AIScopeCandidateOut(BaseModel):
@@ -124,6 +127,9 @@ def preview_ai_scope(
             work_type=payload.work_type,
             database_id=payload.database_id,
             include_complementary=payload.include_complementary,
+            images=payload.images,
+            access_method=payload.access_method,
+            clarifications=payload.clarifications,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

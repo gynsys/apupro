@@ -1,23 +1,61 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Bot,
   Calculator,
+  Camera,
   CheckCircle2,
   Cpu,
   Database,
+  HelpCircle,
   Loader2,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useDatabaseContext } from '../../contexts/DatabaseContext';
 import { budgetService } from '../../services/budgetService';
 import DecimalInput from '../DecimalInput';
 
+const MAX_SITE_PHOTOS = 3;
+
+function resizeImageFileToDataUrl(file, maxDim = 1400, quality = 0.84) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round((img.width || 1) * scale));
+        const h = Math.max(1, Math.round((img.height || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('No se pudo leer la imagen'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Error leyendo el archivo'));
+    reader.readAsDataURL(file);
+  });
+}
+
+const ACCESS_METHOD_LABELS = {
+  auto: 'Auto-detectar',
+  nivel_piso: 'Nivel de piso / Escalera',
+  escalera: 'Escalera',
+  andamios: 'Andamios tubulares',
+  rapel: 'Rapel (cuerdas)',
+  guindola: 'Guíndolas colgantes',
+};
+
 const ANALYZE_STAGES = [
   'Working...',
-  'Descomponiendo alcance y calculando metrados (descuento de vanos)...',
+  'Inspeccionando fotos, altura y descomponiendo alcance...',
   'Cruzando contra Base de Datos (prioridad R/M → E)...',
   'Calculando resumen y conteo de consumo LLM...',
 ];
@@ -80,16 +118,20 @@ export default function AiScopeBudgetPanel({
       ? activeDatabase.id
       : catalogDatabases[0]?.id || 'master';
 
-  const [step, setStep] = useState('prompt'); // 'prompt' | 'preview'
+  const [step, setStep] = useState('prompt'); // 'prompt' | 'clarify' | 'preview'
   const [prompt, setPrompt] = useState('');
   const [databaseId, setDatabaseId] = useState(defaultDbId);
   const [workType, setWorkType] = useState('auto'); // 'auto' | 'rehab' | 'new'
+  const [accessMethod, setAccessMethod] = useState('auto'); // 'auto' | 'nivel_piso' | 'andamios' | 'rapel' | 'guindola'
+  const [photos, setPhotos] = useState([]); // [{ id, name, dataUrl }]
+  const [clarifications, setClarifications] = useState({});
   const [includeComplementary, setIncludeComplementary] = useState(true);
   const [analyzingStage, setAnalyzingStage] = useState(0);
   const [committingStage, setCommittingStage] = useState(0);
   const [previewData, setPreviewData] = useState(null);
   const [items, setItems] = useState([]);
   const [projectTitle, setProjectTitle] = useState(budgetSettings?.name || '');
+  const photoInputRef = useRef(null);
 
   const analyzing = analyzingStage > 0;
   const committing = committingStage > 0;
@@ -151,12 +193,44 @@ export default function AiScopeBudgetPanel({
   const exceedsQuota =
     !quota.is_unlimited && quota.remaining !== null && stats.llmCount > quota.remaining;
 
-  const handleAnalyze = async () => {
-    if (!prompt.trim() || prompt.trim().length < 10) {
-      toast.error('Describe con más detalle las actividades de la obra');
+  const handleAddPhotos = async (fileList) => {
+    const incoming = Array.from(fileList || []).filter((f) => f && f.type.startsWith('image/'));
+    if (incoming.length === 0) return;
+    const slotsLeft = MAX_SITE_PHOTOS - photos.length;
+    if (slotsLeft <= 0) {
+      toast.error(`Máximo ${MAX_SITE_PHOTOS} fotos por análisis`);
+      return;
+    }
+    const batch = incoming.slice(0, slotsLeft);
+    try {
+      const processed = await Promise.all(
+        batch.map(async (f, idx) => ({
+          id: `${Date.now()}_${idx}_${f.name}`,
+          name: f.name || `Foto ${idx + 1}`,
+          dataUrl: await resizeImageFileToDataUrl(f),
+        }))
+      );
+      setPhotos((prev) => [...prev, ...processed]);
+    } catch (err) {
+      toast.error(err?.message || 'No se pudo procesar la foto');
+    }
+  };
+
+  const handlePromptPaste = (e) => {
+    const clipped = Array.from(e.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
+    if (clipped.length > 0) {
+      e.preventDefault();
+      handleAddPhotos(clipped);
+    }
+  };
+
+  const handleAnalyze = async (explicitClarifications = null) => {
+    if ((!prompt.trim() || prompt.trim().length < 10) && photos.length === 0) {
+      toast.error('Describe la obra (mín. 10 caracteres) o adjunta una foto del trabajo');
       return;
     }
 
+    const activeClarifs = explicitClarifications || {};
     try {
       setAnalyzingStage(1);
       const data = await budgetService.previewAiScopeBudget({
@@ -164,6 +238,9 @@ export default function AiScopeBudgetPanel({
         work_type: workType,
         database_id: databaseId || 'master',
         include_complementary: includeComplementary,
+        images: photos.map((p) => p.dataUrl),
+        access_method: accessMethod,
+        clarifications: activeClarifs,
       });
 
       setPreviewData(data);
@@ -174,7 +251,14 @@ export default function AiScopeBudgetPanel({
       } else if (budgetSettings?.name?.trim()) {
         setProjectTitle(budgetSettings.name.trim());
       }
-      setStep('preview');
+
+      const questions = data.clarifying_questions || [];
+      if (!explicitClarifications && questions.length > 0) {
+        setClarifications({});
+        setStep('clarify');
+      } else {
+        setStep('preview');
+      }
     } catch (error) {
       toast.error(error?.message || 'Error al analizar la descripción de la obra');
     } finally {
@@ -249,12 +333,20 @@ export default function AiScopeBudgetPanel({
       previewData?.suggested_budget_name ||
       'Presupuesto Generado con IA';
 
+    const clarifNote = Object.entries(clarifications || {})
+      .filter(([, v]) => String(v || '').trim())
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(' | ');
+    const savedPrompt = [prompt.trim(), clarifNote ? `[Delimitación: ${clarifNote}]` : '']
+      .filter(Boolean)
+      .join(' ');
+
     try {
       setCommittingStage(1);
       const res = await budgetService.commitAiScopeBudget({
         mode,
         budget_id: budgetId,
-        prompt: prompt.trim() || null,
+        prompt: savedPrompt || null,
         budget_name: finalName,
         project_name: finalName,
         client_name: budgetSettings?.client_name || null,
@@ -297,7 +389,7 @@ export default function AiScopeBudgetPanel({
   return (
     <div className="flex flex-col gap-3 flex-1 min-h-0">
       {/* Indicador de pasos dentro del mismo modal */}
-      <div className="flex items-center gap-2 text-[11px] font-bold shrink-0">
+      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold shrink-0">
         <span
           className={`px-2.5 py-1 rounded-full border ${
             step === 'prompt'
@@ -305,8 +397,22 @@ export default function AiScopeBudgetPanel({
               : 'bg-white/70 text-amber-900 border-amber-300'
           }`}
         >
-          1. Alcance y Base
+          1. Alcance, Altura y Fotos
         </span>
+        {(step === 'clarify' || (previewData?.clarifying_questions || []).length > 0) && (
+          <>
+            <span className="text-amber-600">→</span>
+            <span
+              className={`px-2.5 py-1 rounded-full border ${
+                step === 'clarify'
+                  ? 'bg-violet-600 text-white border-violet-600'
+                  : 'bg-white/70 text-amber-900 border-amber-300'
+              }`}
+            >
+              2. Delimitación IA
+            </span>
+          </>
+        )}
         <span className="text-amber-600">→</span>
         <span
           className={`px-2.5 py-1 rounded-full border ${
@@ -315,23 +421,23 @@ export default function AiScopeBudgetPanel({
               : 'bg-white/50 text-amber-800/70 border-amber-200'
           }`}
         >
-          2. Revisión, Metrados y Consumo LLM
+          {(step === 'clarify' || (previewData?.clarifying_questions || []).length > 0) ? '3.' : '2.'} Revisión, Metrados y Consumo LLM
         </span>
       </div>
 
       {step === 'prompt' ? (
-        <div className="flex flex-col gap-3.5 flex-1 min-h-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] font-bold text-amber-900 flex items-center gap-1.5">
-                <Database size={14} className="text-sky-700" />
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                <Database size={13} className="text-sky-700" />
                 Base de Datos para Matching
               </label>
               <select
                 value={databaseId}
                 onChange={(e) => setDatabaseId(e.target.value)}
                 disabled={analyzing}
-                className="px-3 py-2 border border-sky-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 bg-white outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15 disabled:opacity-60"
+                className="px-2.5 py-2 border border-sky-200 rounded-xl text-xs font-medium text-slate-800 bg-white outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15 disabled:opacity-60"
               >
                 {catalogDatabases.map((db) => (
                   <option key={db.id} value={db.id}>
@@ -341,39 +447,111 @@ export default function AiScopeBudgetPanel({
               </select>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] font-bold text-amber-900 flex items-center gap-1.5">
-                <Sparkles size={14} className="text-violet-600" />
-                Tipo de Obra (Prioridad R/M vs E)
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                <Sparkles size={13} className="text-violet-600" />
+                Tipo de Obra (R/M vs E)
               </label>
               <select
                 value={workType}
                 onChange={(e) => setWorkType(e.target.value)}
                 disabled={analyzing}
-                className="px-3 py-2 border border-sky-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 bg-white outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15 disabled:opacity-60"
+                className="px-2.5 py-2 border border-sky-200 rounded-xl text-xs font-medium text-slate-800 bg-white outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15 disabled:opacity-60"
               >
-                <option value="auto">Auto-detectar según descripción</option>
-                <option value="rehab">Rehabilitación / Mantenimiento (R/M → fallback E)</option>
-                <option value="new">Obra Nueva (Prioriza E)</option>
+                <option value="auto">Auto-detectar</option>
+                <option value="rehab">Rehabilitación / Mantenimiento (R/M)</option>
+                <option value="new">Obra Nueva (E)</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                <HelpCircle size={13} className="text-amber-700" />
+                Acceso / Altura
+              </label>
+              <select
+                value={accessMethod}
+                onChange={(e) => setAccessMethod(e.target.value)}
+                disabled={analyzing}
+                className="px-2.5 py-2 border border-sky-200 rounded-xl text-xs font-medium text-slate-800 bg-white outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15 disabled:opacity-60"
+              >
+                <option value="auto">Auto-detectar / Preguntar</option>
+                <option value="nivel_piso">Nivel de piso / Escalera</option>
+                <option value="andamios">Andamios tubulares</option>
+                <option value="rapel">Trabajo en altura a Rapel</option>
+                <option value="guindola">Trabajo en altura con Guíndolas</option>
               </select>
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5 flex-1 min-h-0">
             <label className="text-[12px] font-bold text-amber-900">
-              Describe la obra, actividades y medidas <span className="text-red-500">*</span>
+              Describe la obra, actividades y medidas{' '}
+              {photos.length === 0 && <span className="text-red-500">*</span>}
             </label>
             <textarea
-              rows={5}
+              rows={4}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
+              onPaste={handlePromptPaste}
               disabled={analyzing}
-              placeholder="Ej.: Rehabilitación de apartamento: pared divisoria de drywall de 3 m de ancho por 2.50 m de alto con una puerta de madera de 2.10 x 0.80 m, impermeabilización de losa de techo de 75 m2 con manto asfáltico (removiendo manto deteriorado), pintura de caucho en paredes y techo..."
-              className="w-full flex-1 min-h-[120px] px-3.5 py-2.5 border border-sky-200 rounded-xl text-sm text-slate-800 bg-white outline-none transition-all focus:border-sky-600 focus:ring-4 focus:ring-sky-700/10 resize-y disabled:opacity-70"
+              placeholder="Ej.: Reparación estructural de viga de borde con acero y estribos expuestos con pérdida de sección. (Si indicas medidas ej. 4m x 0.30m se calculan; si no das medidas se dejan en 0 Por medir)."
+              className="w-full flex-1 min-h-[100px] px-3.5 py-2.5 border border-sky-200 rounded-xl text-sm text-slate-800 bg-white outline-none transition-all focus:border-sky-600 focus:ring-4 focus:ring-sky-700/10 resize-y disabled:opacity-70"
             />
-            <p className="text-[11px] text-amber-800/80">
-              Si indicas medidas (ancho × alto, m², y vanos como puertas/ventanas), el sistema calcula los metrados con descuento de vanos COVENIN. Este análisis previo no consume cuota de APUs.
+            <p className="text-[11px] text-amber-800/80 m-0">
+              Las fotos complementan el alcance técnico (patologías, acceso, daños colaterales) sin inventar cantidades; si faltan datos clave la IA te preguntará antes de generar.
             </p>
+          </div>
+
+          {/* Adjunto de fotos de obra (máx. 3) */}
+          <div className="flex flex-wrap items-center gap-2.5 bg-white/75 border border-sky-200/80 rounded-xl p-2.5">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) => {
+                handleAddPhotos(e.target.files);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={analyzing || photos.length >= MAX_SITE_PHOTOS}
+              onClick={() => photoInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <Camera size={14} />
+              <span>Adjuntar fotos ({photos.length}/{MAX_SITE_PHOTOS})</span>
+            </button>
+
+            {photos.length === 0 ? (
+              <span className="text-[11px] text-slate-500">
+                Opcional: adjunta o pega (Ctrl+V) fotos de la falla, fachada o área a presupuestar.
+              </span>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {photos.map((ph) => (
+                  <div key={ph.id} className="relative group">
+                    <img
+                      src={ph.dataUrl}
+                      alt={ph.name}
+                      className="w-12 h-12 rounded-lg object-cover border border-slate-300 shadow-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => setPhotos((prev) => prev.filter((x) => x.id !== ph.id))}
+                      title="Quitar foto"
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow cursor-pointer"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-xs font-semibold text-amber-900 cursor-pointer select-none">
@@ -390,7 +568,7 @@ export default function AiScopeBudgetPanel({
           <WorkingProgressCard
             stage={analyzingStage}
             stages={ANALYZE_STAGES}
-            subtext="Analizando descripción, metrados y cruzando contra la base de datos seleccionada."
+            subtext="Analizando descripción, fotos y cruzando contra la base de datos seleccionada."
           />
 
           <div className="flex items-center justify-end gap-3 mt-auto pt-3 border-t border-amber-600/15 shrink-0">
@@ -404,7 +582,7 @@ export default function AiScopeBudgetPanel({
             </button>
             <button
               type="button"
-              onClick={handleAnalyze}
+              onClick={() => handleAnalyze(null)}
               disabled={analyzing}
               className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-md transition-all disabled:opacity-60 cursor-pointer"
             >
@@ -413,8 +591,117 @@ export default function AiScopeBudgetPanel({
             </button>
           </div>
         </div>
+      ) : step === 'clarify' ? (
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+          {previewData?.visual_diagnosis && (
+            <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-950 shrink-0">
+              <span className="font-bold block mb-0.5 text-sky-800">Diagnóstico técnico preliminar:</span>
+              <span>{previewData.visual_diagnosis}</span>
+            </div>
+          )}
+
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+            {(previewData?.clarifying_questions || []).map((q, idx) => {
+              const currentAns = clarifications[q.id] || '';
+              return (
+                <div key={q.id} className="bg-white/95 border border-amber-300/80 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-bold text-slate-800 m-0">
+                    {idx + 1}. {q.question}
+                  </p>
+                  {Array.isArray(q.options) && q.options.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {q.options.map((opt) => {
+                        const selected = currentAns === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            disabled={analyzing}
+                            onClick={() =>
+                              setClarifications((prev) => ({
+                                ...prev,
+                                [q.id]: selected ? '' : opt,
+                              }))
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              selected
+                                ? 'bg-violet-600 text-white border-violet-600'
+                                : 'bg-slate-50 text-slate-700 border-slate-300 hover:border-violet-400'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {q.allow_custom && (
+                    <input
+                      type="text"
+                      value={currentAns}
+                      disabled={analyzing}
+                      onChange={(e) =>
+                        setClarifications((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                      placeholder={q.placeholder || 'O especifica tu respuesta aquí...'}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-violet-500"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <WorkingProgressCard
+            stage={analyzingStage}
+            stages={ANALYZE_STAGES}
+            subtext="Recalculando despiece con tus delimitaciones técnicas."
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-600/15 shrink-0">
+            <button
+              type="button"
+              onClick={() => setStep('prompt')}
+              disabled={analyzing}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-amber-800 hover:bg-white/50 cursor-pointer"
+            >
+              <ArrowLeft size={14} /> Volver
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStep('preview')}
+                disabled={analyzing}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white/80 hover:bg-white border border-slate-300 cursor-pointer"
+              >
+                Saltar e ir al despiece
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAnalyze(clarifications)}
+                disabled={analyzing}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow cursor-pointer disabled:opacity-50"
+              >
+                {analyzing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                <span>Aplicar Delimitación</span>
+              </button>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+          {previewData?.visual_diagnosis && (
+            <div className="bg-sky-50/90 border border-sky-200 rounded-xl px-3 py-2 text-[11px] text-sky-950 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <span>
+                <strong className="text-sky-800">Alcance detectado:</strong> {previewData.visual_diagnosis}
+              </span>
+              {previewData?.effective_access_method && previewData.effective_access_method !== 'auto' && (
+                <span className="px-2 py-0.5 rounded bg-sky-200/70 text-sky-900 font-bold shrink-0">
+                  Acceso: {ACCESS_METHOD_LABELS[previewData.effective_access_method] || previewData.effective_access_method}
+                </span>
+              )}
+            </div>
+          )}
           {/* Nombre editable del presupuesto si está en modo creación */}
           {mode === 'create' && (
             <div className="flex flex-col sm:flex-row gap-2 sm:items-center bg-white/75 p-2.5 rounded-xl border border-amber-300/70 shrink-0">

@@ -14,11 +14,14 @@ Flujo en 2 etapas:
      contabilizando y descontando únicamente esos APUs generados.
 """
 
+import base64
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import io
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
+from PIL import Image, ImageOps
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -46,11 +49,135 @@ from app.services.constructive_kits import (
     build_kit_prompt_guide,
     expand_detected_kits,
 )
-from app.services.llm_router import call_llm_json
+from app.services.llm_router import call_llm_json, call_llm_vision_json
 
 _SAFE_SCHEMA_RE = re.compile(r"^[a-zA-Z0-9_]+$")
 _DEFAULT_MATCH_THRESHOLD = 0.55
 _COUNTABLE_UNITS = {"und", "pza", "jgo", "sg"}
+_VALID_ACCESS_METHODS = {"auto", "nivel_piso", "escalera", "andamios", "rapel", "guindola"}
+_MAX_VISION_IMAGES = 3
+_MAX_IMAGE_BYTES = 4 * 1024 * 1024
+
+
+def _decode_vision_images(raw_images: Optional[List[str]]) -> List[Tuple[bytes, str]]:
+    """Valida, decodifica y normaliza hasta 3 imágenes base64/data-URL a JPEG <= 1400px."""
+    if not raw_images:
+        return []
+    if len(raw_images) > _MAX_VISION_IMAGES:
+        raise ValueError(f"Puedes adjuntar máximo {_MAX_VISION_IMAGES} imágenes de obra.")
+
+    decoded: List[Tuple[bytes, str]] = []
+    for idx, entry in enumerate(raw_images, start=1):
+        txt = str(entry or "").strip()
+        if not txt:
+            continue
+        if txt.startswith("data:") and "," in txt:
+            txt = txt.split(",", 1)[1]
+        try:
+            raw_bytes = base64.b64decode(txt, validate=True)
+        except Exception as exc:
+            raise ValueError(f"La imagen #{idx} no tiene un formato base64 válido.") from exc
+        if len(raw_bytes) > _MAX_IMAGE_BYTES:
+            raise ValueError(f"La imagen #{idx} supera el tamaño máximo permitido (4 MB).")
+        try:
+            img = Image.open(io.BytesIO(raw_bytes))
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            img.thumbnail((1400, 1400))
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=85)
+            decoded.append((buf.getvalue(), "image/jpeg"))
+        except Exception as exc:
+            raise ValueError(f"No se pudo procesar la imagen #{idx}: {exc}") from exc
+    return decoded
+
+
+def _resolve_effective_access_method(
+    access_method: str,
+    clarifications: Optional[Dict[str, str]],
+) -> str:
+    """Resuelve el método de acceso en altura combinando selector explícito y aclaratorias."""
+    norm = (access_method or "auto").strip().lower()
+    if norm not in _VALID_ACCESS_METHODS:
+        norm = "auto"
+    if clarifications:
+        acc_ans = str(clarifications.get("acceso_altura") or "").strip().lower()
+        if "rapel" in acc_ans:
+            return "rapel"
+        if "guind" in acc_ans or "guínd" in acc_ans:
+            return "guindola"
+        if "andam" in acc_ans:
+            return "andamios"
+        if "piso" in acc_ans or "escaler" in acc_ans:
+            return "nivel_piso"
+    return norm
+
+
+def _apply_access_constraints_to_chapters(
+    chapters: List[Dict[str, Any]],
+    effective_access: str,
+) -> List[Dict[str, Any]]:
+    """
+    Asegura coherencia entre el método de acceso en altura (andamios, rapel, guíndola)
+    y los capítulos expandidos en E1/E4, purgando andamios si se trabaja a rapel o guíndola.
+    """
+    if effective_access not in {"andamios", "rapel", "guindola"}:
+        return chapters
+
+    by_code: Dict[str, Dict[str, Any]] = {c["chapter_code"]: c for c in chapters}
+    if effective_access in {"rapel", "guindola"}:
+        for ch in chapters:
+            ch["items"] = [
+                it for it in (ch.get("items") or [])
+                if "ANDAMIO" not in str(it.get("description") or "").upper()
+            ]
+
+    all_descs = " ".join(
+        str(it.get("description") or "").upper()
+        for ch in chapters
+        for it in (ch.get("items") or [])
+    )
+
+    e1_bucket = by_code.setdefault("E1", {"chapter_code": "E1", "chapter_title": "OBRAS PRELIMINARES", "items": []})
+    if effective_access == "andamios" and "ANDAMIO" not in all_descs:
+        e1_bucket["items"].append({
+            "description": "PROTECCION DE FACHADA Y TRABAJOS EN ALTURA EN BASE A TABLEROS Y ANDAMIOS TUBULARES",
+            "unit": "m2",
+            "quantity": 0.0,
+            "quantity_estimated": True,
+            "calculation": "Acceso en altura confirmado: Andamios (por computar)",
+            "is_complementary": True,
+            "reason": "Equipo auxiliar de acceso con andamios tubulares",
+            "preferred_codes": ["832B2403", "SUB003"],
+            "kit_id": "acceso_altura",
+        })
+    elif effective_access == "rapel" and "RAPEL" not in all_descs:
+        e1_bucket["items"].append({
+            "description": "EQUIPAMIENTO, LINEAS DE VIDA Y SEGURIDAD PARA TRABAJOS EN ALTURA A RAPEL",
+            "unit": "sg",
+            "quantity": 0.0,
+            "quantity_estimated": True,
+            "calculation": "Acceso en altura confirmado: Rapel (por computar)",
+            "is_complementary": True,
+            "reason": "Trabajo vertical suspendido con cuerdas sin andamios",
+            "preferred_codes": ["EAP210", "SEG020"],
+            "kit_id": "acceso_altura",
+        })
+    elif effective_access == "guindola" and "GUINDOLA" not in all_descs:
+        e1_bucket["items"].append({
+            "description": "SUMINISTRO, MONTAJE Y OPERACION DE GUINDOLAS COLGANTES Y LINEAS DE VIDA EN ALTURA",
+            "unit": "sg",
+            "quantity": 0.0,
+            "quantity_estimated": True,
+            "calculation": "Acceso en altura confirmado: Guíndolas (por computar)",
+            "is_complementary": True,
+            "reason": "Plataforma colgante motorizada/manual en fachada alta",
+            "preferred_codes": [],
+            "kit_id": "acceso_altura",
+        })
+
+    order = ["E1", "E2", "E3", "E4", "E5", "E6", "E8", "E9"]
+    sorted_codes = sorted(by_code.keys(), key=lambda c: (order.index(c) if c in order else 99, c))
+    return [by_code[c] for c in sorted_codes if by_code[c]["items"]]
 
 
 def _are_units_compatible(unit_a: Optional[str], unit_b: Optional[str]) -> bool:
@@ -230,15 +357,26 @@ def decompose_scope_with_llm(
     work_type: str = "auto",
     include_complementary: bool = True,
     db: Optional[Session] = None,
+    images: Optional[List[Tuple[bytes, str]]] = None,
+    access_method: str = "auto",
+    clarifications: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
-    """Descompone una descripción de obra usando kits constructivos COVENIN + partidas libres."""
+    """Descompone una descripción de obra (y fotos opcionales) usando kits COVENIN + partidas libres."""
     clean_prompt = (prompt or "").strip()
-    if len(clean_prompt) < 10:
-        raise ValueError("Describe con un poco más de detalle la obra o actividades a presupuestar.")
+    if len(clean_prompt) < 10 and not images:
+        raise ValueError("Describe con un poco más de detalle la obra o adjunta una foto del trabajo.")
 
     norm_wt = (work_type or "auto").strip().lower()
     if norm_wt not in {"auto", "rehab", "new"}:
         norm_wt = "auto"
+
+    effective_access = _resolve_effective_access_method(access_method, clarifications)
+    clean_clarifs = {
+        str(k).strip(): str(v).strip()
+        for k, v in (clarifications or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    has_clarifications = bool(clean_clarifs)
 
     complementary_rule = (
         "Incluye también partidas complementarias indispensables aunque no hayan sido "
@@ -259,50 +397,73 @@ def decompose_scope_with_llm(
         )
     )
 
+    access_hint = (
+        "No se especificó aún el método de acceso en altura ('auto'). Si las fotos o la descripción sugieren trabajo en fachada alta, exterior elevado, balcón o techo alto, pregunta el método de acceso."
+        if effective_access == "auto"
+        else f"MÉTODO DE ACCESO CONFIRMADO POR EL USUARIO: '{effective_access}' (respétalo estrictamente; si usas kit 'fachada_rapel_guindolas', pasa access_method='{effective_access}')."
+    )
+    clarif_block = ""
+    if clean_clarifs:
+        lines = [f"- {k}: {v}" for k, v in clean_clarifs.items()]
+        clarif_block = "\nACLARATORIAS CONFIRMADAS POR EL USUARIO (OBLIGATORIO APLICARLAS):\n" + "\n".join(lines) + "\n"
+    vision_note = (
+        f"\nIMÁGENES ADJUNTAS ({len(images)} foto(s) de obra): Inspecciona visualmente patologías reales (ej. acero/estribos expuestos, oxidación, grietas, desconchado, frisos/pintura afectada alrededor, trabajo en altura/barandas). Úsalas SOLO para identificar qué actividades/partidas técnicas aplican; NUNCA inventes medidas a partir de la foto.\n"
+        if images else ""
+    )
+
     system_prompt = (
         "Eres un Ingeniero Civil de Costos venezolano experto en normas COVENIN-MINDUR 2000-2:1999. "
-        "Identifica qué Elementos Constructivos del catálogo de Kits aplican y extrae todas sus dimensiones/parámetros con precisión matemática. "
+        "Identifica qué Elementos Constructivos del catálogo de Kits aplican y extrae únicamente las dimensiones explícitas. "
         "Solo agrega en `chapters` las actividades libres que NO estén cubiertas por un kit. "
-        "NUNCA inventes códigos COVENIN ni precios. Responde SIEMPRE en JSON válido."
+        "NUNCA inventes códigos COVENIN, precios ni cantidades. Responde SIEMPRE en JSON válido."
     )
 
     kit_guide = build_kit_prompt_guide(db=db) if db is not None else KIT_CATALOG_PROMPT_GUIDE
 
     llm_prompt = f"""DESCRIPCIÓN DE LA OBRA SOLICITADA POR EL USUARIO:
-"{clean_prompt}"
-
+"{clean_prompt or 'Analizar según las imágenes adjuntas de la obra.'}"
+{vision_note}{clarif_block}
 CATÁLOGO OFICIAL DE KITS CONSTRUCTIVOS DISPONIBLES (ÚSALOS SIEMPRE QUE APLIQUEN):
 {kit_guide}
 
 REGLAS TÉCNICAS:
 1. {wt_hint}
 2. {complementary_rule}
-3. USO OBLIGATORIO DE KITS:
-   - Si el usuario describe un elemento constructivo del catálogo (ej. losa maciza, losa nervada, zapata/fundación, vigas/columnas, escalera, pared de bloques, tabique drywall, piso, pintura, impermeabilización, techo metálico, reja/portón, baño, circuito eléctrico, demolición/bote, pisos modernos, tubería PPR/polipropileno/termofusión, muro de gaviones/gravedad, repavimentación asfáltica, alcantarilla con cabezales, aceras/brocales o reparación estructural):
-     * Ponlo en `"kits"` con su `"kit_id"` exacto.
-     * **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas, extráelas en `params` (`area_m2`, `length_m`, `width_m`, `height_m`, `thickness_m`, `thickness_cm`, `diameter_m`, `diameter_mm`, `openings_area_m2`, etc.). Si el usuario **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo los flags/tipos como `"element_kind": "ambos"`, `"material"`, sin inventar números).
-     * IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas (ej. puerta 2.10×0.80 m), calcula `openings_area_m2` (ej. `1.68`) y pon `door_count: 1` si corresponde; si da largo y ancho, pásalos en `length_m` y `width_m`/`height_m`.
-     * REGLA ANTI-SOLAPAMIENTO DE KITS:
-       - Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
-       - En reparaciones/saneamientos de elementos existentes (ej. reparación estructural de vigas/columnas), usa `reparacion_estructural` y NO agregues `vigas_columnas` salvo construcción/vaciado completo de vigas o columnas nuevas.
-       - Cuando `vigas_columnas` aplique a vigas Y columnas nuevas a la vez, usa `"element_kind": "ambos"` (o dos entradas separadas si sus dimensiones difieren).
-       - En `demolicion_excavacion_bote`, usa `"action": "estructural"` para concreto armado estructural (`m3`), `"demolicion"` para pisos/sobrepisos (`m2`) y `"excavacion"` para excavación en tierra (`m3`).
-     * NO repitas dentro de `"chapters"` las partidas que ya expandirá automáticamente ese kit (encofrado, acero, concreto, friso, cabezales, riego, pasivador, etc.).
-4. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
+3. ACCESO / TRABAJO EN ALTURA: {access_hint}
+4. USO OBLIGATORIO DE KITS:
+   - Si el usuario describe (o la foto muestra) un elemento constructivo del catálogo, ponlo en `"kits"` con su `"kit_id"` exacto.
+   - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "ambos"`, `"access_method": "rapel"`, sin números inventados).
+   - IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas, calcula `openings_area_m2` y `door_count`.
+   - REGLA ANTI-SOLAPAMIENTO DE KITS:
+     * Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
+     * En reparaciones/saneamientos de elementos existentes, usa `reparacion_estructural` y NO agregues `vigas_columnas` salvo construcción/vaciado completo de vigas o columnas nuevas.
+     * Cuando `vigas_columnas` aplique a vigas Y columnas nuevas a la vez, usa `"element_kind": "ambos"`.
+     * En `demolicion_excavacion_bote`, usa `"action": "estructural"` para concreto armado estructural (`m3`), `"demolicion"` para pisos/sobrepisos (`m2`) y `"excavacion"` para tierra (`m3`).
+   - NO repitas dentro de `"chapters"` las partidas que ya expandirá automáticamente ese kit.
+5. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
    - Únicamente si hay actividades que no encajen en ningún `kit_id`, agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
-   - Si el usuario NO dio medidas ni cantidades para una partida libre, pon `"quantity": 0.0` y `"quantity_estimated": true` (NUNCA inventes áreas ni cantidades). Si sí dio dimensiones, calcula el metrado y documéntalo en `calculation`.
+   - Si el usuario NO dio medidas ni cantidades para una partida libre, pon `"quantity": 0.0` y `"quantity_estimated": true`.
+6. PREGUNTAS DE DELIMITACIÓN (`clarifying_questions`):
+   - {"YA SE RECIBIERON ACLARATORIAS DEL USUARIO: devuelve `\"clarifying_questions\": []`." if has_clarifications else "Si falta algún dato clave para delimitar bien el alcance (máximo 3-4 preguntas concretas, sin obviedades), inclúyelas en `\"clarifying_questions\"`. Ejemplos útiles: (a) si la foto/texto sugiere trabajo en altura y acceso está en 'auto': preguntar si es con Andamios, Rapel, Guíndolas o Escalera (`id: \"acceso_altura\"`); (b) si en la foto se ven daños adicionales (pared, pintura, baranda) alrededor de la reparación principal: preguntar si se incluyen o solo el elemento estructural; (c) si hay estribos/cabillas corroídas sin aclarar sustitución: preguntar si se sustituye acero (`id: \"reposicion_acero\"`) o solo limpieza/pasivación; (d) si no se dieron medidas: ofrecer campo corto opcional (`allow_custom: true`). Si el alcance ya está completamente claro, devuelve `[]`."}
 
 Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 {{
   "suggested_budget_name": "Nombre breve del proyecto en Title Case",
   "detected_work_type": "rehab",
+  "visual_diagnosis": "Resumen técnico breve (1-2 líneas) de lo observado en fotos/descripción",
+  "clarifying_questions": [
+    {{
+      "id": "acceso_altura",
+      "question": "Pregunta concreta de delimitación técnica",
+      "options": ["Opción 1", "Opción 2"],
+      "allow_custom": false,
+      "placeholder": ""
+    }}
+  ],
   "kits": [
     {{
       "kit_id": "losa_maciza",
-      "params": {{
-        "area_m2": 50.0,
-        "thickness_m": 0.15
-      }}
+      "params": {{}}
     }}
   ],
   "chapters": [
@@ -313,9 +474,9 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         {{
           "description": "DESCRIPCION TECNICA EN MAYUSCULAS",
           "unit": "m2",
-          "quantity": 1.0,
+          "quantity": 0.0,
           "quantity_estimated": true,
-          "calculation": "Fórmula o base del cómputo",
+          "calculation": "Sin metrado en descripción",
           "is_complementary": false,
           "reason": "Breve justificación técnica (1 línea)"
         }}
@@ -325,7 +486,11 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 }}
 """
 
-    raw = call_llm_json(prompt=llm_prompt, use_case="all", system_prompt=system_prompt)
+    raw = (
+        call_llm_vision_json(prompt=llm_prompt, images=images, use_case="all", system_prompt=system_prompt)
+        if images
+        else call_llm_json(prompt=llm_prompt, use_case="all", system_prompt=system_prompt)
+    )
     if not isinstance(raw, dict) or (
         not isinstance(raw.get("chapters"), list) and not isinstance(raw.get("kits"), list)
     ):
@@ -337,6 +502,18 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 
     effective_wt = detected if norm_wt == "auto" else norm_wt
     raw_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
+    for rk in raw_kits:
+        if not isinstance(rk, dict):
+            continue
+        k_id = str(rk.get("kit_id") or "").strip().lower()
+        k_params = rk.setdefault("params", {}) if isinstance(rk.get("params"), dict) else {}
+        if k_id == "fachada_rapel_guindolas" and effective_access in {"rapel", "guindola"}:
+            k_params["access_method"] = effective_access
+        if k_id == "reparacion_estructural" and clean_clarifs:
+            steel_ans = str(clean_clarifs.get("reposicion_acero") or "").lower()
+            if "sin sustituir" in steel_ans or "no" == steel_ans.strip():
+                k_params["extra_steel_kgf"] = 0.0
+
     raw_chapters = raw.get("chapters") if isinstance(raw.get("chapters"), list) else []
     kit_chapters = expand_detected_kits(
         raw_kits,
@@ -346,13 +523,37 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         require_explicit_dimensions=True,
     )
     merged_chapters = _merge_kit_and_free_chapters(kit_chapters, raw_chapters)
+    merged_chapters = _apply_access_constraints_to_chapters(merged_chapters, effective_access)
     if not merged_chapters:
         raise ValueError("No se pudieron identificar partidas válidas en la descripción suministrada.")
+
+    questions_out: List[Dict[str, Any]] = []
+    if not has_clarifications and isinstance(raw.get("clarifying_questions"), list):
+        for q in raw["clarifying_questions"][:4]:
+            if not isinstance(q, dict):
+                continue
+            q_txt = str(q.get("question") or "").strip()
+            if not q_txt:
+                continue
+            q_id = re.sub(r"[^a-z0-9_]", "_", str(q.get("id") or f"q_{len(questions_out)+1}").lower())[:40]
+            if effective_access != "auto" and q_id == "acceso_altura":
+                continue
+            opts = [str(o).strip() for o in (q.get("options") or []) if str(o).strip()][:5]
+            questions_out.append({
+                "id": q_id,
+                "question": q_txt[:240],
+                "options": opts,
+                "allow_custom": bool(q.get("allow_custom", True)),
+                "placeholder": str(q.get("placeholder") or "Especifica aquí si aplica...").strip()[:120],
+            })
 
     return {
         "suggested_budget_name": str(raw.get("suggested_budget_name") or "Presupuesto Generado con IA").strip()[:160],
         "detected_work_type": detected,
         "effective_work_type": effective_wt,
+        "effective_access_method": effective_access,
+        "visual_diagnosis": str(raw.get("visual_diagnosis") or "").strip()[:500],
+        "clarifying_questions": questions_out,
         "chapters": merged_chapters,
     }
 
@@ -404,16 +605,23 @@ def preview_ai_scope_budget(
     work_type: str = "auto",
     database_id: str = "master",
     include_complementary: bool = True,
+    images: Optional[List[str]] = None,
+    access_method: str = "auto",
+    clarifications: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
-    Ejecuta Paso 1 (despiece) + cruce contra catálogo con jerarquía R/M -> E.
+    Ejecuta Paso 1 (despiece texto/fotos + altura + preguntas) y cruce contra catálogo con jerarquía R/M -> E.
     No crea presupuesto ni descuenta cuota de APUs.
     """
+    decoded_images = _decode_vision_images(images)
     decomposed = decompose_scope_with_llm(
         prompt=prompt,
         work_type=work_type,
         include_complementary=include_complementary,
         db=db,
+        images=decoded_images,
+        access_method=access_method,
+        clarifications=clarifications,
     )
     effective_wt = decomposed["effective_work_type"]
 
@@ -636,6 +844,9 @@ def preview_ai_scope_budget(
             "suggested_budget_name": decomposed["suggested_budget_name"],
             "detected_work_type": decomposed["detected_work_type"],
             "effective_work_type": effective_wt,
+            "effective_access_method": decomposed["effective_access_method"],
+            "visual_diagnosis": decomposed["visual_diagnosis"],
+            "clarifying_questions": decomposed["clarifying_questions"],
             "database_id": database_id or "master",
             "chapters_count": chapters_count,
             "total_items_count": total_items_count,

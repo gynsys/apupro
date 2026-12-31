@@ -9,13 +9,14 @@ Public API:
     call_llm_json(prompt, use_case)  -> dict
     invalidate_llm_cache()           -> None
 """
+import base64
 import json
 import logging
 import re
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
 try:
     import google.generativeai as genai  # kept for now, SDK updated via requirements
@@ -191,8 +192,14 @@ def invalidate_llm_cache() -> None:
 # Provider-specific dispatch functions
 # ---------------------------------------------------------------------------
 
-def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_prompt: Optional[str] = None) -> str:
-    """Call Google Gemini using the new google.genai SDK."""
+def _call_gemini(
+    provider: LLMProvider,
+    prompt: str,
+    expect_json: bool,
+    system_prompt: Optional[str] = None,
+    images: Optional[List[Tuple[bytes, str]]] = None,
+) -> str:
+    """Call Google Gemini using the new google.genai SDK (supports optional multimodal images)."""
     api_key = decrypt_api_key(provider.api_key_enc)
     model_name = provider.model_name
 
@@ -219,11 +226,17 @@ def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_p
             temperature=0.0,
             max_output_tokens=8192,
         )
+        contents: object = prompt
+        if images:
+            contents = [
+                prompt,
+                *[genai_types.Part.from_bytes(data=img_bytes, mime_type=mime) for img_bytes, mime in images],
+            ]
         for attempt in range(1, 4):
             try:
                 response = client.models.generate_content(
                     model=model_name,
-                    contents=prompt,
+                    contents=contents,
                     config=config
                 )
                 if not response or not response.text:
@@ -256,8 +269,14 @@ def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_p
                 system_instruction=system_instruction,
                 generation_config=genai.GenerationConfig(**gen_config_kwargs),
             )
+        legacy_contents: object = prompt
+        if images:
+            legacy_contents = [
+                prompt,
+                *[{"mime_type": mime, "data": img_bytes} for img_bytes, mime in images],
+            ]
         response = model.generate_content(
-            prompt,
+            legacy_contents,
             request_options={"timeout": _GEMINI_TIMEOUT_SECS},
         )
         if not response or not hasattr(response, "text") or not response.text:
@@ -267,16 +286,25 @@ def _call_gemini(provider: LLMProvider, prompt: str, expect_json: bool, system_p
         raise ImportError("Ni google-genai ni google-generativeai están disponibles en el entorno.")
 
 
-def _call_openai_compatible(provider: LLMProvider, prompt: str, expect_json: bool, system_prompt: Optional[str] = None) -> str:
+def _call_openai_compatible(
+    provider: LLMProvider,
+    prompt: str,
+    expect_json: bool,
+    system_prompt: Optional[str] = None,
+    images: Optional[List[Tuple[bytes, str]]] = None,
+) -> str:
     """
     Call any OpenAI-compatible API (Groq, OpenAI, DeepSeek, Mistral, Ollama, etc.).
-    Uses base_url from the provider record.
+    Uses base_url from the provider record. Supports multimodal image_url when images are given.
     """
     api_key = decrypt_api_key(provider.api_key_enc)
     key = provider.provider_key.lower()
     default_base_url = "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1" if key == "qwen" else "https://api.openai.com/v1"
     base_url = (provider.base_url or default_base_url).rstrip("/")
     url = f"{base_url}/chat/completions"
+
+    if images and key == "deepseek" and "flash" not in provider.model_name.lower() and "vl" not in provider.model_name.lower():
+        raise ValueError(f"Provider '{provider.display_name}' ({provider.model_name}) is text-only; skipping for vision.")
 
     extra = provider.extra_params or {}
     # extra_params puede llegar como string JSON desde la BD en lugar de dict
@@ -302,11 +330,19 @@ def _call_openai_compatible(provider: LLMProvider, prompt: str, expect_json: boo
     # Timeout calibrado según doc §11.7 (90s para deepseek/qwen con max_tokens=8192) (VER-7)
     timeout_secs = 90 if key in ("deepseek", "qwen") else 60
 
+    user_content: object = prompt
+    if images:
+        parts: List[dict] = [{"type": "text", "text": prompt}]
+        for img_bytes, mime in images:
+            b64 = base64.b64encode(img_bytes).decode("ascii")
+            parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
+        user_content = parts
+
     payload: dict = {
         "model": provider.model_name,
         "messages": [
             {"role": "system", "content": system_content},
-            {"role": "user", "content": prompt},
+            {"role": "user", "content": user_content},
         ],
         "temperature": extra.get("temperature", 0.3),
         "max_tokens": extra.get("max_tokens", default_max_tokens),
@@ -328,15 +364,51 @@ def _call_openai_compatible(provider: LLMProvider, prompt: str, expect_json: boo
     return res_data["choices"][0]["message"]["content"]
 
 
-def _dispatch(provider: LLMProvider, prompt: str, expect_json: bool, system_prompt: Optional[str] = None) -> str:
+def _dispatch(
+    provider: LLMProvider,
+    prompt: str,
+    expect_json: bool,
+    system_prompt: Optional[str] = None,
+    images: Optional[List[Tuple[bytes, str]]] = None,
+) -> str:
     """Route to the correct backend function based on provider_key."""
     key = provider.provider_key.lower()
     if key == "gemini":
-        return _call_gemini(provider, prompt, expect_json, system_prompt=system_prompt)
+        return _call_gemini(provider, prompt, expect_json, system_prompt=system_prompt, images=images)
     elif key in ("groq", "openai", "custom", "mistral", "ollama", "deepseek", "qwen"):
-        return _call_openai_compatible(provider, prompt, expect_json, system_prompt=system_prompt)
+        return _call_openai_compatible(provider, prompt, expect_json, system_prompt=system_prompt, images=images)
     else:
         raise ValueError(f"Unknown provider_key: '{key}'. Supported: gemini, groq, openai, custom, deepseek, qwen.")
+
+
+def _extract_json_payload(raw: str, provider_name: str) -> dict:
+    """Limpia cercos markdown y parsea un dict/list JSON devuelto por un LLM."""
+    cleaned = re.sub(r"^```(?:json)?\s*", "", raw.strip(), flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned.strip())
+
+    try:
+        data = json.loads(cleaned)
+        if isinstance(data, str):
+            data = json.loads(data)
+        if isinstance(data, (dict, list)):
+            return data
+        raise ValueError(f"JSON parsed to unexpected type: {type(data).__name__}")
+    except (json.JSONDecodeError, ValueError) as parse_err:
+        logger.debug(f"[LLM] Direct JSON parse failed for '{provider_name}': {parse_err}, attempting regex extraction.")
+
+    for pattern in (r"(\{.*\})", r"(\[.*\])"):
+        match = re.search(pattern, cleaned, re.DOTALL)
+        if match:
+            try:
+                data = json.loads(match.group(1))
+                if isinstance(data, str):
+                    data = json.loads(data)
+                if isinstance(data, (dict, list)):
+                    return data
+            except json.JSONDecodeError:
+                continue
+
+    raise ValueError("Response was not valid JSON dict/list.")
 
 
 # ---------------------------------------------------------------------------
@@ -385,55 +457,10 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
         try:
             logger.info(f"[LLM] Trying '{provider.display_name}' (priority={provider.priority})...")
             raw = _dispatch(provider, prompt, expect_json=True, system_prompt=system_prompt)
-
-            # Strip possible markdown code fences (```json ... ``` or ``` ... ```)
-            cleaned = re.sub(r"^```(?:json)?\s*", "", raw.strip(), flags=re.IGNORECASE)
-            cleaned = re.sub(r"\s*```$", "", cleaned.strip())
-
-            # Attempt direct JSON parse on cleaned text
-            try:
-                data = json.loads(cleaned)
-                # Guardia: si el JSON parseó como string (double-encoded), intentar de nuevo
-                if isinstance(data, str):
-                    logger.debug(f"[LLM] '{provider.display_name}' returned double-encoded JSON, re-parsing...")
-                    data = json.loads(data)
-                if isinstance(data, (dict, list)):
-                    _clear_provider_cooldown(provider)
-                    logger.info(f"[LLM] '{provider.display_name}' succeeded (direct JSON).")
-                    return data
-                raise ValueError(f"JSON parsed to unexpected type: {type(data).__name__}")
-            except (json.JSONDecodeError, ValueError) as parse_err:
-                logger.debug(f"[LLM] Direct JSON parse failed for '{provider.display_name}': {parse_err}, attempting regex extraction.")
-
-            # Fallback 1: extract JSON object {...}
-            json_obj_match = re.search(r"(\{.*\})", cleaned, re.DOTALL)
-            if json_obj_match:
-                try:
-                    data = json.loads(json_obj_match.group(1))
-                    if isinstance(data, str):
-                        data = json.loads(data)
-                    if isinstance(data, (dict, list)):
-                        _clear_provider_cooldown(provider)
-                        logger.info(f"[LLM] '{provider.display_name}' succeeded (extracted JSON object).")
-                        return data
-                except json.JSONDecodeError:
-                    logger.debug("Failed parsing regex-extracted JSON object.")
-
-            # Fallback 2: extract JSON array [...]
-            json_arr_match = re.search(r"(\[.*\])", cleaned, re.DOTALL)
-            if json_arr_match:
-                try:
-                    data = json.loads(json_arr_match.group(1))
-                    if isinstance(data, (dict, list)):
-                        _clear_provider_cooldown(provider)
-                        logger.info(f"[LLM] '{provider.display_name}' succeeded (extracted JSON array).")
-                        return data
-                except json.JSONDecodeError:
-                    logger.debug("Failed parsing regex-extracted JSON array.")
-
-            raise ValueError("Response was not valid JSON dict/list.")
-
-
+            data = _extract_json_payload(raw, provider.display_name)
+            _clear_provider_cooldown(provider)
+            logger.info(f"[LLM] '{provider.display_name}' succeeded.")
+            return data
         except Exception as e:
             logger.warning(f"[LLM] '{provider.display_name}' failed: {e}")
             _record_provider_failure(provider, e)
@@ -442,6 +469,55 @@ def call_llm_json(prompt: str, use_case: str = "all", system_prompt: Optional[st
     raise ValueError(
         f"All LLM providers failed. Last error: {last_error}. "
         "Check /admin/llm-providers or verify API key quotas."
+    )
+
+
+def call_llm_vision_json(
+    prompt: str,
+    images: List[Tuple[bytes, str]],
+    use_case: str = "all",
+    system_prompt: Optional[str] = None,
+) -> dict:
+    """
+    Generate and parse JSON from text + images using multimodal providers (Gemini / Vision).
+    Text-only providers are skipped cleanly without triggering text cooldown.
+    """
+    if not images:
+        return call_llm_json(prompt=prompt, use_case=use_case, system_prompt=system_prompt)
+
+    providers = _ordered_available_providers(_load_providers(use_case))
+    if not providers:
+        raise ValueError("No active LLM providers configured. Set them at /admin/llm-providers.")
+
+    vision_first = sorted(
+        providers,
+        key=lambda p: (0 if (p.provider_key or "").lower() in {"gemini", "openai"} else 1, p.priority or 99),
+    )
+
+    last_error: Optional[Exception] = None
+    for provider in vision_first:
+        try:
+            logger.info(f"[LLM-Vision] Trying '{provider.display_name}' with {len(images)} image(s)...")
+            raw = _dispatch(
+                provider,
+                prompt,
+                expect_json=True,
+                system_prompt=system_prompt,
+                images=images,
+            )
+            data = _extract_json_payload(raw, provider.display_name)
+            _clear_provider_cooldown(provider)
+            logger.info(f"[LLM-Vision] '{provider.display_name}' succeeded.")
+            return data
+        except Exception as e:
+            msg_low = str(e).lower()
+            logger.warning(f"[LLM-Vision] '{provider.display_name}' skipped/failed: {e}")
+            if "text-only" not in msg_low:
+                _record_provider_failure(provider, e)
+            last_error = e
+
+    raise ValueError(
+        f"No multimodal LLM provider succeeded for images. Last error: {last_error}."
     )
 
 
