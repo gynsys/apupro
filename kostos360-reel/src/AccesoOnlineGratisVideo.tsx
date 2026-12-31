@@ -108,12 +108,16 @@ const REAL_PARTIDAS = [
   { code: "E411.110.110", desc: "Friso en paredes interiores con mortero de cemento liso.", unit: "m²" },
   { code: "E351.110.210", desc: "Suministro, transporte y colocación de acero de refuerzo.", unit: "kgf" },
   { code: "E611.110.010", desc: "Pintura de caucho interior, dos manos en paredes.", unit: "m²" },
+  { code: "E313.110.110", desc: "Concreto f'c 250 kg/cm² en fundaciones y pedestales.", unit: "m³" },
+  { code: "E412.210.020", desc: "Revestimiento cerámico en paredes interiores.", unit: "m²" },
 ];
 
 const FILTERED_PARTIDAS = [
   { code: "E311.110.110", desc: "Concreto f'c 210 kg/cm² en losas", unit: "m³" },
   { code: "E321.210.110", desc: "Concreto f'c 210 kg/cm² en columnas", unit: "m³" },
   { code: "E312.110.110", desc: "Concreto f'c 210 kg/cm² en vigas", unit: "m³" },
+  { code: "E313.210.110", desc: "Concreto f'c 210 kg/cm² en muros de contención", unit: "m³" },
+  { code: "E314.210.110", desc: "Concreto f'c 210 kg/cm² en losas de fundación", unit: "m³" },
 ];
 
 const APU_SECTIONS = [
@@ -197,11 +201,11 @@ const ConsultaAppScene: React.FC = () => {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const scrollY = interpolate(frame, [325, 450], [0, -400], {
+  const scrollY = interpolate(frame, [325, 450], [0, -240], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const thumbTop = interpolate(frame, [325, 450], [10, 310], {
+  const thumbTop = interpolate(frame, [325, 450], [10, 440], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
@@ -212,12 +216,12 @@ const ConsultaAppScene: React.FC = () => {
     <DarkScene>
       <AbsoluteFill
         style={{
-          padding: "110px 80px",
+          padding: "70px 40px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          gap: 36,
+          gap: 32,
           fontFamily: BODY_FONT,
           textAlign: "center",
         }}
@@ -232,28 +236,38 @@ const ConsultaAppScene: React.FC = () => {
           titleColor2={BLUE}
         />
 
-        {/* Marco móvil único continuo: Inicio -> PartidasTab -> Búsqueda -> Scroleo APU */}
+        {/* Marco móvil amplio (946×1075) para máxima legibilidad */}
         <div
           style={{
             ...reveal(frame, 12, 18, 22),
-            width: 675,
+            width: 946,
             background: "#0f172a",
-            borderRadius: 46,
+            borderRadius: 52,
             padding: 14,
-            border: "2px solid rgba(148,163,184,0.32)",
+            border: "2px solid rgba(148,163,184,0.35)",
             boxShadow: "0 30px 75px rgba(0,0,0,0.55)",
           }}
         >
           <div
             style={{
               position: "relative",
-              height: 590,
+              width: 918,
+              height: 1047,
               background: "#f0f4fd",
-              borderRadius: 34,
+              borderRadius: 38,
               overflow: "hidden",
               textAlign: "left",
             }}
           >
+            <div
+              style={{
+                position: "relative",
+                width: 675,
+                height: 770,
+                transform: "scale(1.36)",
+                transformOrigin: "top left",
+              }}
+            >
             {/* Pantalla 1: Acceso rápido Kostos360 */}
             <div
               style={{
@@ -749,6 +763,7 @@ const ConsultaAppScene: React.FC = () => {
                   />
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </div>

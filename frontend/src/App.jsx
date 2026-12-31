@@ -17,6 +17,7 @@ import { API_URL } from './services/api';
 import { Toaster } from 'react-hot-toast';
 import { DatabaseProvider } from './contexts/DatabaseContext.jsx';
 import { UserCostosProvider } from './context/UserCostosContext.jsx';
+import FloatingWhatsAppButton from './components/FloatingWhatsAppButton.jsx';
 
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
 const StudioReelPage = lazy(() => import('./pages/StudioReelPage.jsx'));
@@ -296,6 +297,7 @@ function App() {
                   />
                 </Routes>
               </Suspense>
+              <FloatingWhatsAppButton />
             </BrowserRouter>
           </SiteConfigContext.Provider>
         </UserCostosProvider>
