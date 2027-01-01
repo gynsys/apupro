@@ -830,6 +830,17 @@ def build_kit_prompt_guide(db: Optional[Session] = None) -> str:
     return "\n".join(lines)
 
 
+def build_compact_recipe_index(db: Optional[Session] = None) -> str:
+    """
+    Índice liviano por especialidad (sin volcar parámetros) para Step 1 sin sesgo de kits.
+    """
+    kits = get_all_kits(db=db, active_only=True)
+    by_cat: Dict[str, List[str]] = {}
+    for k in kits:
+        by_cat.setdefault(str(k.get("category") or "General"), []).append(str(k["kit_id"]))
+    return "\n".join(f"- {cat}: {', '.join(ids)}" for cat, ids in by_cat.items())
+
+
 # Compatibilidad directa con constantes/interfaces previas
 KIT_BUILDERS: Dict[str, Any] = {k["kit_id"]: k for k in DEFAULT_KITS_DEFINITIONS}
 KIT_METADATA: List[Dict[str, Any]] = [

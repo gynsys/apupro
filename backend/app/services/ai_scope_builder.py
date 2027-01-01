@@ -49,8 +49,7 @@ from app.services.budget_import.extractors import _normalize_unit
 from app.services.budget_import.matching import find_candidates, refine_with_llm
 from app.services.budget_postprocessor import is_labor_only_activity
 from app.services.constructive_kits import (
-    KIT_CATALOG_PROMPT_GUIDE,
-    build_kit_prompt_guide,
+    build_compact_recipe_index,
     expand_detected_kits,
 )
 from app.services.kit_evaluator import (
@@ -332,26 +331,89 @@ def _apply_erm_priority(
     return enriched
 
 
+_VALID_SCOPE_INTENTS = {
+    "rehab_superficial",
+    "rehab_estructural",
+    "obra_nueva_estandar",
+    "compuesta_multiproposito",
+    "instalaciones_mep",
+}
+
+_NEW_BUILD_KIT_IDS = {
+    "losa_maciza", "losa_nervada", "fundaciones", "vigas_columnas", "escalera",
+    "pared_bloque", "losa_fundacion", "losacero_entrepiso", "galpon_industrial",
+    "pilotes_cabezales", "muros_estructurales", "riostras_pedestales",
+    "tablestacado_anclados", "puentes_pontones",
+}
+
+
+def _filter_kits_by_intent(
+    raw_kits: List[Dict[str, Any]],
+    scope_intent: str,
+    effective_wt: str,
+    user_text_only: str,
+    visual_diagnosis: str,
+) -> List[Dict[str, Any]]:
+    """
+    Evita que recetas de obra nueva se activen sobre diagnósticos/fotos de mantenimiento superficial
+    salvo que el usuario haya pedido explícitamente construcción o ampliación.
+    """
+    if not raw_kits:
+        return []
+    combined = f"{user_text_only} {visual_diagnosis}".lower()
+    explicit_new = bool(re.search(
+        r"\b(construir\s+pared|levantar\s+pared|pared\s+nueva|muro\s+nuevo|tabique\s+nuevo|losa\s+nueva|columna\s+nueva|viga\s+nueva|ampliaci[oó]n|obra\s+nueva)\b",
+        combined,
+    ))
+    block_new_kits = (scope_intent == "rehab_superficial" or (effective_wt == "rehab" and not explicit_new and scope_intent != "obra_nueva_estandar"))
+    kept: List[Dict[str, Any]] = []
+    for rk in raw_kits:
+        if not isinstance(rk, dict):
+            continue
+        kid = str(rk.get("kit_id") or "").strip().lower()
+        if block_new_kits and kid in _NEW_BUILD_KIT_IDS:
+            logger.info("[AI-Scope] Receta de obra nueva '%s' omitida por scope_intent='%s'.", kid, scope_intent)
+            continue
+        kept.append(rk)
+    return kept
+
+
 def _merge_kit_and_free_chapters(
     kit_chapters: List[Dict[str, Any]],
     free_chapters: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Combina capítulos expandidos desde kits y partidas libres evitando duplicados obvios."""
+    """
+    Combina despiece atómico (Step 1) + checklists selectivos (Step 2).
+    Si el Step 1 ya generó partidas en `free_chapters`, éstas conservan prioridad (no se
+    sobreescriben descripciones ni fórmulas AST) y las recetas solo completan ítems olvidados
+    o enriquecen `preferred_codes` compatibles.
+    """
     by_code: Dict[str, Dict[str, Any]] = {}
-    existing_tokens: List[Tuple[str, set]] = []
+    existing_tokens: List[Tuple[str, set, Dict[str, Any]]] = []
 
     def _toks(text_val: str) -> set:
         return {t for t in re.findall(r"[A-Z0-9]+", (text_val or "").upper()) if len(t) > 2}
 
-    for chap in kit_chapters:
-        c_code = str(chap.get("chapter_code") or "E1").strip().upper()[:20]
-        c_title = str(chap.get("chapter_title") or "CAPÍTULO").strip().upper()[:200]
-        bucket = by_code.setdefault(c_code, {"chapter_code": c_code, "chapter_title": c_title, "items": []})
-        for it in (chap.get("items") or []):
-            bucket["items"].append(it)
-            existing_tokens.append((_normalize_unit(it.get("unit")), _toks(str(it.get("description") or ""))))
+    prefer_atomic = bool(free_chapters)
+    primary_list = free_chapters if prefer_atomic else kit_chapters
+    secondary_list = kit_chapters if prefer_atomic else free_chapters
 
-    for chap in free_chapters:
+    for chap in primary_list:
+        if not isinstance(chap, dict):
+            continue
+        c_code = str(chap.get("chapter_code") or "E4").strip().upper()[:20]
+        c_title = str(chap.get("chapter_title") or "CAPÍTULO").strip().upper()[:200]
+        for it in (chap.get("items") or []):
+            if not isinstance(it, dict):
+                continue
+            desc = str(it.get("description") or "").strip().upper()
+            if len(desc) < 3:
+                continue
+            bucket = by_code.setdefault(c_code, {"chapter_code": c_code, "chapter_title": c_title, "items": []})
+            bucket["items"].append(it)
+            existing_tokens.append((_normalize_unit(it.get("unit")), _toks(desc), it))
+
+    for chap in secondary_list:
         if not isinstance(chap, dict):
             continue
         c_code = str(chap.get("chapter_code") or "E4").strip().upper()[:20]
@@ -364,19 +426,25 @@ def _merge_kit_and_free_chapters(
                 continue
             u_norm = _normalize_unit(it.get("unit"))
             t_set = _toks(desc)
-            is_dup = False
+            matched_primary = None
             if t_set:
-                for ex_u, ex_t in existing_tokens:
+                for ex_u, ex_t, ex_it in existing_tokens:
                     if ex_u == u_norm and ex_t:
                         overlap = len(t_set & ex_t) / min(len(t_set), len(ex_t))
-                        if overlap >= 0.72:
-                            is_dup = True
+                        if overlap >= 0.58:
+                            matched_primary = ex_it
                             break
-            if is_dup:
+            if matched_primary is not None:
+                if (
+                    not matched_primary.get("preferred_codes")
+                    and it.get("preferred_codes")
+                    and _is_structural_element_compatible(matched_primary.get("description") or "", desc)
+                ):
+                    matched_primary["preferred_codes"] = list(it["preferred_codes"])
                 continue
             bucket = by_code.setdefault(c_code, {"chapter_code": c_code, "chapter_title": c_title, "items": []})
             bucket["items"].append(it)
-            existing_tokens.append((u_norm, t_set))
+            existing_tokens.append((u_norm, t_set, it))
 
     order = ["E1", "E2", "E3", "E4", "E5", "E6", "E8", "E9"]
     sorted_codes = sorted(by_code.keys(), key=lambda c: (order.index(c) if c in order else 99, c))
@@ -596,12 +664,13 @@ def decompose_scope_with_llm(
 
     system_prompt = (
         "Eres un Ingeniero Civil de Costos venezolano experto en normas COVENIN-MINDUR 2000-2:1999. "
-        "Identifica qué Elementos Constructivos del catálogo de Kits aplican y extrae únicamente las dimensiones explícitas. "
-        "Solo agrega en `chapters` las actividades libres que NO estén cubiertas por un kit. "
-        "NUNCA inventes códigos COVENIN, precios ni cantidades. Responde SIEMPRE en JSON válido."
+        "Paso 1: Diagnostica el alcance real a partir del texto y fotos, extrae únicamente variables y medidas explícitas, "
+        "y desglosa directamente las partidas técnicas necesarias en `chapters` con su `qty_formula`. "
+        "Solo incluye `recipe_hints` si aplica una receta completa estándar como lista de chequeo. "
+        "NUNCA inventes cantidades, precios ni códigos COVENIN. Responde SIEMPRE en JSON válido."
     )
 
-    kit_guide = build_kit_prompt_guide(db=db) if db is not None else KIT_CATALOG_PROMPT_GUIDE
+    recipe_index = build_compact_recipe_index(db=db)
     prompt_for_llm = clean_prompt or "Analizar según las imágenes adjuntas de la obra."
     clarifying_rule = (
         'YA SE RECIBIERON ACLARATORIAS DEL USUARIO: devuelve `"clarifying_questions": []`.'
@@ -613,7 +682,7 @@ def decompose_scope_with_llm(
             '(b) si en la foto se ven daños adicionales (pared, pintura, baranda) alrededor de la reparación principal: '
             'preguntar si se incluyen o solo el elemento estructural; (c) si hay estribos/cabillas corroídas sin aclarar '
             'sustitución: preguntar si se sustituye acero (`id: "reposicion_acero"`) o solo limpieza/pasivación; '
-            '(d) si no se dieron medidas: ofrecer campo corto opcional (`allow_custom: true`). '
+            '(d) si faltan variables geométricas raíz como longitud total `L`, área o espaciamiento: pregúntalas (`allow_custom: true`). '
             'Si el alcance ya está completamente claro, devuelve `[]`.'
         )
     )
@@ -621,33 +690,22 @@ def decompose_scope_with_llm(
     llm_prompt = f"""DESCRIPCIÓN DE LA OBRA SOLICITADA POR EL USUARIO:
 "{prompt_for_llm}"
 {vision_note}{clarif_block}
-CATÁLOGO OFICIAL DE KITS CONSTRUCTIVOS DISPONIBLES (ÚSALOS SIEMPRE QUE APLIQUEN):
-{kit_guide}
-
-REGLAS TÉCNICAS:
+REGLAS TÉCNICAS DE DIAGNÓSTICO Y DESPIECE (ENFOQUE EN EL ALCANCE REAL):
 1. {wt_hint}
 2. {complementary_rule}
 3. ACCESO / TRABAJO EN ALTURA: {access_hint}
-4. CÓMPUTO MÉTRICO MULTIPROPÓSITO (`"variables"` + `"kits"` MULTI-INSTANCIA + `"qty_formula"`):
-   - Si la obra combina múltiples elementos, secciones, espaciamientos o despieces (muro + machones + vigas + reja tubular, estructuras de varios niveles, cercas, tanques, etc.), define un arreglo `"variables"` con cada medida dada por el usuario y cada fórmula derivada simbólica (ej. `{{"name": "n_machones", "expr": "ceil(L / sep_machon) + 1", "unit": "und"}}`).
-   - **REGLA DE ORO DE VARIABLES:** NUNCA inventes el valor de una variable raíz (ej. longitud total `L` o separación) que no esté escrito en el prompt/aclaratorias; si falta, pon `"expr": null` y pregúntala en `"clarifying_questions"`.
-   - Puedes instanciar el **mismo `kit_id` varias veces** con distinta `"label"` si hay secciones o tramos distintos (ej. un `vigas_columnas` con `"label": "Machones 0.25x0.25"` y otro `vigas_columnas` con `"label": "Viga intermedia 0.15x0.10"`). Los parámetros numéricos de `kits[*].params` aceptan fórmulas simbólicas que usen tus `"variables"` (ej. `"length_m": "L_neta"`, `"count": "n_machones"`).
-   - Para carpintería metálica, perfiles o partidas libres con cómputo compuesto en `"chapters"`, pon `"qty_formula"` usando las variables y constantes estándar disponibles en Python AST (`TUBE_1X1_KGM`=1.38, `TUBE_2X1_KGM`=2.15, `TUBE_2X2_KGM`=2.95, `TUBE_3X1_5_KGM`=3.45, `TUBE_4X2_KGM`=5.35, `REBAR_2_KGM`..`REBAR_8_KGM`, `STEEL_DENSITY_KG_M3`=7850, `ceil`, `floor`, `sqrt`, `min`, `max`).
-5. USO SELECTIVO DE KITS (NO FORZAR KITS QUE ARRASTREN PARTIDAS AJENAS):
-   - Usa un kit **SOLO cuando el alcance completo de ese kit aplique** al trabajo descrito o mostrado en la foto. Si la foto muestra un trabajo puntual de mantenimiento (ej. friso caído en pared existente) y un kit genérico arrastraría obra nueva (bloques nuevos, machones, andamios, acero estructural), **NO** uses ese kit genérico: usa el kit específico (`reparacion_friso`) o pon únicamente las partidas exactas en `"chapters"`.
-   - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `variables`/`params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "viga"`, `"include_steel": true`, `"access_method": "rapel"`, NUNCA números estimados de una foto).
-   - Para `reparacion_estructural`, especifica siempre `"element_kind": "viga" | "columna" | "losa" | "general"` según el elemento real observado/descrito, e `"include_steel": true/false`; NO incluyas `area_m2` ni `extra_steel_kgf` si el usuario no escribió esos valores numéricos.
-   - IMPORTANTE: Si un muro/pared/tabique NO menciona puertas ni ventanas, deja `openings_area_m2: 0`; solo descuenta `openings_area_m2` y `door_count` si hay vanos indicados.
-   - REGLA ANTI-SOLAPAMIENTO DE KITS:
-     * Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `reparacion_friso`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
-     * Si la obra o foto trata de **reparación/rehabilitación de friso desprendido** en pared o techo existente (bloques de arcilla/concreto a la vista SIN armadura/estribos estructurales expuestos), usa **`reparacion_friso`** (`surface: "pared_interior" | "pared_exterior" | "techo"`, y `include_masonry_patch: true` SOLO si se ven bloques huecos partidos); **PROHIBIDO** usar `pared_bloque` (que construiría pared nueva con machones) o `reparacion_estructural` (que metería acero/epóxico/apuntalamiento).
-     * Si instancias `vigas_columnas` para machones/vigas explícitos de un muro, pon `"include_structural_frame": false` en `pared_bloque` para no duplicar concreto de confinamiento.
-     * En reparaciones/saneamientos de elementos existentes, usa `reparacion_estructural` y NO agregues `vigas_columnas` salvo construcción/vaciado completo de vigas o columnas nuevas.
-     * En `demolicion_excavacion_bote`, usa `"action": "estructural"` para concreto armado estructural (`m3`), `"demolicion"` para pisos/sobrepisos (`m2`) y `"excavacion"` para tierra (`m3`).
-   - NO repitas dentro de `"chapters"` las partidas que ya expandirá automáticamente ese kit.
-6. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
-   - Únicamente si hay actividades que no encajen en ningún `kit_id` (o si necesitas despiezar un elemento específico como una reja tubular `2x1"` + `1x1"`), agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
-   - Si el usuario NO dio medidas suficientes para evaluar `qty_formula`, pon `"quantity": 0.0` y `"quantity_estimated": true`.
+4. CLASIFICACIÓN DEL ALCANCE (`scope_intent`) Y PRINCIPIO DE ELEMENTOS EXISTENTES:
+   - `"scope_intent"` debe ser uno de: `"rehab_superficial"`, `"rehab_estructural"`, `"obra_nueva_estandar"`, `"compuesta_multiproposito"`, `"instalaciones_mep"`.
+   - **REGLA GENERAL PARA FOTOS Y MANTENIMIENTO:** Un elemento existente visible con daño superficial (ej. pared con friso caído mostrando bloques de arcilla, techo con manto roto, piso con cerámica partida, viga con pintura descascarada) **NO** implica construir su estructura soporte desde cero (NO metas bloques nuevos, machones, vigas nuevas, losas ni acero salvo daño estructural expuesto o pedido explícito de construcción nueva).
+   - Si en una foto estructural hay acero/estribos corroídos expuestos en vigas/columnas/losas, usa `"rehab_estructural"` e indica con precisión el elemento real (viga, columna o losa).
+5. PARTIDAS ATÓMICAS EN `"chapters"` + VARIABLES Y FÓRMULAS AST:
+   - Escribe primero en `"chapters"` (E1..E9) **exactamente** las partidas técnicas necesarias en MAYÚSCULAS estilo COVENIN con su unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
+   - Si hay múltiples elementos/secciones/despieces (ej. muro + machones + vigas + reja tubular, estructuras metálicas, descuentos de vanos), define `"variables"` con medidas explícitas del usuario y fórmulas simbólicas (`ceil(L / sep_machon) + 1`), y usa `"qty_formula"` en cada partida.
+   - Constantes AST disponibles: `TUBE_1X1_KGM`=1.38, `TUBE_2X1_KGM`=2.15, `TUBE_2X2_KGM`=2.95, `TUBE_3X1_5_KGM`=3.45, `TUBE_4X2_KGM`=5.35, `REBAR_2_KGM`..`REBAR_8_KGM`, `STEEL_DENSITY_KG_M3`=7850, `ceil`, `floor`, `sqrt`, `min`, `max`.
+   - **PROHIBIDO INVENTAR MEDIDAS:** Si el usuario NO dio una medida raíz (ej. `L`, área, separación, kg de acero), deja `"expr": null` en `"variables"`, `"quantity": 0.0`, `"quantity_estimated": true`, y pídela en `"clarifying_questions"`.
+6. CHECKLISTS DE COMPLETITUD OPCIONALES (`recipe_hints`, OPCIONAL):
+   - Únicamente si el alcance corresponde a un elemento constructivo completo estándar donde conviene verificar que no falte ninguna etapa (ej. `losa_maciza`, `impermeabilizacion`, `bano_completo`, `reparacion_estructural`, `reparacion_friso`, `pozo_profundo`), puedes sugerir 1–2 `"recipe_hints"` de esta referencia por especialidad (si es un trabajo puntual o mixto ya detallado en `"chapters"`, devuelve `[]`):
+{recipe_index}
 7. PREGUNTAS DE DELIMITACIÓN (`clarifying_questions`):
    - {clarifying_rule}
 
@@ -655,9 +713,10 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 {{
   "suggested_budget_name": "Nombre breve del proyecto en Title Case",
   "detected_work_type": "rehab",
+  "scope_intent": "rehab_superficial",
   "visual_diagnosis": "Resumen técnico breve (1-2 líneas) de lo observado en fotos/descripción",
   "variables": [
-    {{"name": "L", "expr": 20.0, "unit": "m"}}
+    {{"name": "L", "expr": null, "unit": "m"}}
   ],
   "clarifying_questions": [
     {{
@@ -668,9 +727,9 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
       "placeholder": ""
     }}
   ],
-  "kits": [
+  "recipe_hints": [
     {{
-      "kit_id": "losa_maciza",
+      "kit_id": "reparacion_friso",
       "label": "",
       "params": {{}}
     }}
@@ -704,15 +763,21 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
     )
     llm_ms = round((time.perf_counter() - t_llm_start) * 1000.0, 1)
     if not isinstance(raw, dict) or (
-        not isinstance(raw.get("chapters"), list) and not isinstance(raw.get("kits"), list)
+        not isinstance(raw.get("chapters"), list)
+        and not isinstance(raw.get("kits"), list)
+        and not isinstance(raw.get("recipe_hints"), list)
     ):
-        raise ValueError("La IA no devolvió una estructura válida de kits, capítulos y partidas.")
+        raise ValueError("La IA no devolvió una estructura válida de diagnóstico, partidas o recetas.")
 
     detected = str(raw.get("detected_work_type") or "rehab").strip().lower()
     if detected not in {"rehab", "new"}:
         detected = "rehab"
 
     effective_wt = detected if norm_wt == "auto" else norm_wt
+    raw_intent = str(raw.get("scope_intent") or "").strip().lower()
+    scope_intent = raw_intent if raw_intent in _VALID_SCOPE_INTENTS else (
+        "rehab_superficial" if effective_wt == "rehab" else "obra_nueva_estandar"
+    )
     visual_diagnosis = str(raw.get("visual_diagnosis") or "").strip()[:500]
     user_text_only = f"{clean_prompt} {' '.join(clean_clarifs.values())}".strip()
     user_has_any_digits = bool(re.search(r"\d", user_text_only))
@@ -723,7 +788,22 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         user_has_digits=user_has_any_digits,
     )
 
-    raw_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
+    raw_hints = raw.get("recipe_hints") if isinstance(raw.get("recipe_hints"), list) else []
+    legacy_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
+    combined_hints: List[Dict[str, Any]] = []
+    for h in [*raw_hints, *legacy_kits]:
+        if isinstance(h, str) and h.strip():
+            combined_hints.append({"kit_id": h.strip().lower(), "params": {}})
+        elif isinstance(h, dict) and str(h.get("kit_id") or "").strip():
+            combined_hints.append(h)
+
+    raw_kits = _filter_kits_by_intent(
+        combined_hints,
+        scope_intent=scope_intent,
+        effective_wt=effective_wt,
+        user_text_only=user_text_only,
+        visual_diagnosis=visual_diagnosis,
+    )
     has_vigas_columnas = any(
         isinstance(rk, dict) and str(rk.get("kit_id") or "").strip().lower() == "vigas_columnas"
         for rk in raw_kits
@@ -736,6 +816,11 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         "block_type", "material", "roof_type", "system", "element",
         "surface", "include_repicado", "include_masonry_patch", "include_paint",
     }
+    _BRIDGE_VAR_KEYS = {
+        "area_m2", "length_m", "width_m", "height_m", "thickness_m", "thickness_cm",
+        "floor_area_m2", "wall_area_m2", "ceiling_area_m2", "count", "depth_m",
+        "openings_area_m2", "counter_length_m", "backsplash_area_m2",
+    }
 
     for rk in raw_kits:
         if not isinstance(rk, dict):
@@ -746,6 +831,10 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
             for pk in list(k_params.keys()):
                 if pk not in _KIT_FLAG_PARAMS and not isinstance(k_params.get(pk), bool):
                     k_params.pop(pk, None)
+        else:
+            for vk in _BRIDGE_VAR_KEYS:
+                if vk in resolved_vars and resolved_vars[vk] > 0 and vk not in k_params:
+                    k_params[vk] = resolved_vars[vk]
 
         if k_id == "pared_bloque" and has_vigas_columnas:
             k_params["include_structural_frame"] = False
@@ -852,6 +941,8 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
             "used_vision": bool(images),
             "images_count": len(images or []),
             "images_bytes": [len(b) for b, _ in (images or [])],
+            "scope_intent": scope_intent,
+            "recipe_hints_applied": [str(rk.get("kit_id") or "") for rk in raw_kits if isinstance(rk, dict)],
             "user_has_any_digits": user_has_any_digits,
             "repair_element_kind": repair_element_kind,
             "raw_llm_response": raw,
