@@ -11,6 +11,7 @@ import {
   HelpCircle,
   Loader2,
   Sparkles,
+  Upload,
   X,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -96,6 +97,152 @@ function WorkingProgressCard({ stage, stages, subtext }) {
   );
 }
 
+function SitePhotoDropzone({ photos, maxPhotos, disabled, onAddFiles, onRemovePhoto }) {
+  const inputRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const isFull = photos.length >= maxPhotos;
+
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!disabled && !isFull) setIsDragging(true);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!disabled && !isFull && !isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (disabled) return;
+    if (isFull) {
+      toast.error(`Máximo ${maxPhotos} fotos por análisis`);
+      return;
+    }
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length > 0) onAddFiles(files);
+  };
+
+  return (
+    <div
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      onClick={() => {
+        if (!disabled && !isFull && photos.length === 0) inputRef.current?.click();
+      }}
+      className={`rounded-xl border-2 border-dashed p-3 transition-all ${
+        isDragging
+          ? 'bg-sky-50 border-sky-500 ring-4 ring-sky-500/15 scale-[1.005]'
+          : 'bg-white/80 border-sky-200 hover:border-sky-300'
+      } ${!disabled && !isFull && photos.length === 0 ? 'cursor-pointer' : ''}`}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(e) => {
+          onAddFiles(e.target.files);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+
+      {photos.length === 0 ? (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                isDragging ? 'bg-sky-600 text-white' : 'bg-sky-100 text-sky-700'
+              }`}
+            >
+              <Upload size={17} />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-slate-700 m-0">
+                {isDragging
+                  ? 'Suelta las fotos de obra aquí'
+                  : 'Arrastra y suelta fotos aquí (opcional)'}
+              </p>
+              <p className="text-[11px] text-slate-500 m-0">
+                También puedes pegar con Ctrl+V o seleccionar hasta {maxPhotos} imágenes (JPG, PNG, WEBP).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={disabled || isFull}
+            onClick={(e) => {
+              e.stopPropagation();
+              inputRef.current?.click();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <Camera size={14} />
+            <span>Seleccionar (0/{maxPhotos})</span>
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {photos.map((ph) => (
+            <div key={ph.id} className="relative group" title={ph.name}>
+              <img
+                src={ph.dataUrl}
+                alt={ph.name}
+                className="w-14 h-14 rounded-lg object-cover border border-slate-300 shadow-xs"
+              />
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemovePhoto(ph.id);
+                }}
+                title="Quitar foto"
+                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow cursor-pointer"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          ))}
+
+          {!isFull && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={(e) => {
+                e.stopPropagation();
+                inputRef.current?.click();
+              }}
+              className="h-14 px-3 rounded-lg border border-dashed border-sky-300 bg-sky-50/70 hover:bg-sky-100/80 text-sky-800 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+            >
+              <Upload size={14} />
+              <span>Agregar ({photos.length}/{maxPhotos})</span>
+            </button>
+          )}
+          <span className="text-[11px] text-slate-500 ml-auto">
+            {isDragging ? 'Suelta para adjuntar' : `Puedes arrastrar más fotos o pegar Ctrl+V (${photos.length}/${maxPhotos})`}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AiScopeBudgetPanel({
   mode = 'create',
   budgetId = null,
@@ -131,7 +278,6 @@ export default function AiScopeBudgetPanel({
   const [previewData, setPreviewData] = useState(null);
   const [items, setItems] = useState([]);
   const [projectTitle, setProjectTitle] = useState(budgetSettings?.name || '');
-  const photoInputRef = useRef(null);
 
   const analyzing = analyzingStage > 0;
   const committing = committingStage > 0;
@@ -194,8 +340,14 @@ export default function AiScopeBudgetPanel({
     !quota.is_unlimited && quota.remaining !== null && stats.llmCount > quota.remaining;
 
   const handleAddPhotos = async (fileList) => {
-    const incoming = Array.from(fileList || []).filter((f) => f && f.type.startsWith('image/'));
-    if (incoming.length === 0) return;
+    const allFiles = Array.from(fileList || []);
+    const incoming = allFiles.filter((f) => f && f.type.startsWith('image/'));
+    if (incoming.length === 0) {
+      if (allFiles.length > 0) {
+        toast.error('Solo se permiten archivos de imagen (JPG, PNG, WEBP)');
+      }
+      return;
+    }
     const slotsLeft = MAX_SITE_PHOTOS - photos.length;
     if (slotsLeft <= 0) {
       toast.error(`Máximo ${MAX_SITE_PHOTOS} fotos por análisis`);
@@ -211,6 +363,9 @@ export default function AiScopeBudgetPanel({
         }))
       );
       setPhotos((prev) => [...prev, ...processed]);
+      if (incoming.length > slotsLeft) {
+        toast(`Se adjuntaron ${batch.length} foto(s) (límite ${MAX_SITE_PHOTOS})`);
+      }
     } catch (err) {
       toast.error(err?.message || 'No se pudo procesar la foto');
     }
@@ -221,6 +376,14 @@ export default function AiScopeBudgetPanel({
     if (clipped.length > 0) {
       e.preventDefault();
       handleAddPhotos(clipped);
+    }
+  };
+
+  const handlePromptDrop = (e) => {
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    if (dropped.length > 0) {
+      e.preventDefault();
+      handleAddPhotos(dropped);
     }
   };
 
@@ -494,6 +657,10 @@ export default function AiScopeBudgetPanel({
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onPaste={handlePromptPaste}
+              onDragOver={(e) => {
+                if (!analyzing) e.preventDefault();
+              }}
+              onDrop={handlePromptDrop}
               disabled={analyzing}
               placeholder="Ej.: Reparación estructural de viga de borde con acero y estribos expuestos con pérdida de sección. (Si indicas medidas ej. 4m x 0.30m se calculan; si no das medidas se dejan en 0 Por medir)."
               className="w-full flex-1 min-h-[100px] px-3.5 py-2.5 border border-sky-200 rounded-xl text-sm text-slate-800 bg-white outline-none transition-all focus:border-sky-600 focus:ring-4 focus:ring-sky-700/10 resize-y disabled:opacity-70"
@@ -503,56 +670,13 @@ export default function AiScopeBudgetPanel({
             </p>
           </div>
 
-          {/* Adjunto de fotos de obra (máx. 3) */}
-          <div className="flex flex-wrap items-center gap-2.5 bg-white/75 border border-sky-200/80 rounded-xl p-2.5">
-            <input
-              ref={photoInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => {
-                handleAddPhotos(e.target.files);
-                e.target.value = '';
-              }}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={analyzing || photos.length >= MAX_SITE_PHOTOS}
-              onClick={() => photoInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
-            >
-              <Camera size={14} />
-              <span>Adjuntar fotos ({photos.length}/{MAX_SITE_PHOTOS})</span>
-            </button>
-
-            {photos.length === 0 ? (
-              <span className="text-[11px] text-slate-500">
-                Opcional: adjunta o pega (Ctrl+V) fotos de la falla, fachada o área a presupuestar.
-              </span>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {photos.map((ph) => (
-                  <div key={ph.id} className="relative group">
-                    <img
-                      src={ph.dataUrl}
-                      alt={ph.name}
-                      className="w-12 h-12 rounded-lg object-cover border border-slate-300 shadow-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={analyzing}
-                      onClick={() => setPhotos((prev) => prev.filter((x) => x.id !== ph.id))}
-                      title="Quitar foto"
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow cursor-pointer"
-                    >
-                      <X size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <SitePhotoDropzone
+            photos={photos}
+            maxPhotos={MAX_SITE_PHOTOS}
+            disabled={analyzing}
+            onAddFiles={handleAddPhotos}
+            onRemovePhoto={(photoId) => setPhotos((prev) => prev.filter((x) => x.id !== photoId))}
+          />
 
           <label className="flex items-center gap-2 text-xs font-semibold text-amber-900 cursor-pointer select-none">
             <input
