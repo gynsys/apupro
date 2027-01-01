@@ -374,7 +374,7 @@ export default function UtilitiesModal({
                   <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <div>
-                      <span className="font-bold">Debug JSON Activo:</span> Cada vez que generes un APU con IA, se archivará el archivo <code className="bg-emerald-100/80 px-1 py-0.5 rounded font-mono text-[11px] text-emerald-950 font-semibold">debug_apu_*.json</code>.
+                      <span className="font-bold">Debug JSON Activo:</span> Cada vez que generes un APU o analices un presupuesto con IA, se archivará el archivo <code className="bg-emerald-100/80 px-1 py-0.5 rounded font-mono text-[11px] text-emerald-950 font-semibold">debug_apu_*.json</code> / <code className="bg-emerald-100/80 px-1 py-0.5 rounded font-mono text-[11px] text-emerald-950 font-semibold">debug_ai_scope_*.json</code>.
                     </div>
                     {debugDirName ? (
                       <div className="flex items-center gap-1.5 text-emerald-800 font-medium">

@@ -2,9 +2,9 @@
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import text as sa_text
+from sqlalchemy import desc, text as sa_text
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.arko import get_current_arko_admin, get_site_config
@@ -12,10 +12,12 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.db.base import get_db
 from app.db.models.arko import ArkoAdmin
+from app.db.models.budget import Budget, BudgetItem
 from app.db.models.constructive_kit import ConstructiveKit
 from app.services.ai_scope_builder import (
     _fetch_catalog_items,
     commit_ai_scope_budget,
+    get_recent_ai_scope_debug_traces,
     preview_ai_scope_budget,
     resolve_catalog_schema,
 )
@@ -120,7 +122,7 @@ def preview_ai_scope(
     """Descompone el prompt en partidas y cruza contra la BD elegida sin consumir cuota de APUs."""
     _ensure_ai_scope_access(current_user)
     try:
-        return preview_ai_scope_budget(
+        res = preview_ai_scope_budget(
             db=db,
             current_user=current_user,
             prompt=payload.prompt,
@@ -131,6 +133,9 @@ def preview_ai_scope(
             access_method=payload.access_method,
             clarifications=payload.clarifications,
         )
+        if not _is_superadmin(current_user) and isinstance(res, dict):
+            res.pop("debug_scope_trace", None)
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except HTTPException:
@@ -138,6 +143,52 @@ def preview_ai_scope(
     except Exception as exc:
         logger.error("Error en preview_ai_scope: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=f"No se pudo analizar el alcance: {exc}") from exc
+
+
+@router.get("/ai-scope/debug-latest")
+def get_ai_scope_debug_latest(
+    limit: int = Query(10, ge=1, le=25),
+    db: Session = Depends(get_db),
+    current_user: ArkoAdmin = Depends(get_current_arko_admin),
+) -> Dict[str, Any]:
+    """Devuelve últimas trazas de ai-scope y últimos presupuestos creados en BD (solo Super Admin)."""
+    _require_superadmin_kits(current_user)
+    recent_budgets_rows = (
+        db.query(Budget)
+        .order_by(desc(Budget.created_at), desc(Budget.id))
+        .limit(5)
+        .all()
+    )
+    latest_budgets: List[Dict[str, Any]] = []
+    for b in recent_budgets_rows:
+        items_rows = (
+            db.query(BudgetItem)
+            .filter(BudgetItem.budget_id == b.id)
+            .order_by(BudgetItem.order)
+            .all()
+        )
+        latest_budgets.append({
+            "id": str(b.id),
+            "name": b.name,
+            "created_at": b.created_at.isoformat() if b.created_at else None,
+            "description": b.description,
+            "items_count": len(items_rows),
+            "items_sample": [
+                {
+                    "cod_par": it.cod_par,
+                    "cov_par": it.cov_par,
+                    "is_chapter": bool(it.is_chapter),
+                    "description": it.description,
+                    "unit": it.unit,
+                    "quantity": float(it.quantity or 0.0),
+                }
+                for it in items_rows[:25]
+            ],
+        })
+    return {
+        "recent_traces": get_recent_ai_scope_debug_traces(limit=limit),
+        "latest_budgets": latest_budgets,
+    }
 
 
 def _require_superadmin_kits(user: ArkoAdmin) -> None:

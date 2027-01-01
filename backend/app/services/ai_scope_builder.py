@@ -15,9 +15,13 @@ Flujo en 2 etapas:
 """
 
 import base64
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 import io
 import re
+import threading
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
@@ -61,6 +65,21 @@ _COUNTABLE_UNITS = {"und", "pza", "jgo", "sg"}
 _VALID_ACCESS_METHODS = {"auto", "nivel_piso", "escalera", "andamios", "rapel", "guindola"}
 _MAX_VISION_IMAGES = 3
 _MAX_IMAGE_BYTES = 4 * 1024 * 1024
+_DEBUG_BUFFER_LOCK = threading.Lock()
+_RECENT_SCOPE_DEBUG_TRACES: deque = deque(maxlen=25)
+
+
+def _record_scope_debug_trace(trace: Dict[str, Any]) -> None:
+    """Almacena en memoria las últimas 25 trazas de diagnóstico de ai-scope."""
+    with _DEBUG_BUFFER_LOCK:
+        _RECENT_SCOPE_DEBUG_TRACES.appendleft(trace)
+
+
+def get_recent_ai_scope_debug_traces(limit: int = 10) -> List[Dict[str, Any]]:
+    """Devuelve las últimas trazas de diagnóstico capturadas en este worker."""
+    safe_limit = max(1, min(25, int(limit or 10)))
+    with _DEBUG_BUFFER_LOCK:
+        return list(_RECENT_SCOPE_DEBUG_TRACES)[:safe_limit]
 
 
 def _decode_vision_images(raw_images: Optional[List[str]]) -> List[Tuple[bytes, str]]:
@@ -121,9 +140,17 @@ def _apply_access_constraints_to_chapters(
     effective_access: str,
 ) -> List[Dict[str, Any]]:
     """
-    Asegura coherencia entre el método de acceso en altura (andamios, rapel, guíndola)
-    y los capítulos expandidos en E1/E4, purgando andamios si se trabaja a rapel o guíndola.
+    Asegura coherencia entre el método de acceso en altura (nivel_piso, andamios, rapel, guíndola)
+    y los capítulos expandidos en E1/E4, purgando andamios cuando no aplican.
     """
+    if effective_access in {"nivel_piso", "escalera"}:
+        for ch in chapters:
+            ch["items"] = [
+                it for it in (ch.get("items") or [])
+                if "ANDAMIO" not in str(it.get("description") or "").upper()
+            ]
+        return [ch for ch in chapters if ch.get("items")]
+
     if effective_access not in {"andamios", "rapel", "guindola"}:
         return chapters
 
@@ -674,13 +701,14 @@ REGLAS TÉCNICAS:
    - **REGLA DE ORO DE VARIABLES:** NUNCA inventes el valor de una variable raíz (ej. longitud total `L` o separación) que no esté escrito en el prompt/aclaratorias; si falta, pon `"expr": null` y pregúntala en `"clarifying_questions"`.
    - Puedes instanciar el **mismo `kit_id` varias veces** con distinta `"label"` si hay secciones o tramos distintos (ej. un `vigas_columnas` con `"label": "Machones 0.25x0.25"` y otro `vigas_columnas` con `"label": "Viga intermedia 0.15x0.10"`). Los parámetros numéricos de `kits[*].params` aceptan fórmulas simbólicas que usen tus `"variables"` (ej. `"length_m": "L_neta"`, `"count": "n_machones"`).
    - Para carpintería metálica, perfiles o partidas libres con cómputo compuesto en `"chapters"`, pon `"qty_formula"` usando las variables y constantes estándar disponibles en Python AST (`TUBE_1X1_KGM`=1.38, `TUBE_2X1_KGM`=2.15, `TUBE_2X2_KGM`=2.95, `TUBE_3X1_5_KGM`=3.45, `TUBE_4X2_KGM`=5.35, `REBAR_2_KGM`..`REBAR_8_KGM`, `STEEL_DENSITY_KG_M3`=7850, `ceil`, `floor`, `sqrt`, `min`, `max`).
-5. USO OBLIGATORIO DE KITS:
-   - Si el usuario describe (o la foto muestra) un elemento constructivo del catálogo, ponlo en `"kits"` con su `"kit_id"` exacto.
+5. USO SELECTIVO DE KITS (NO FORZAR KITS QUE ARRASTREN PARTIDAS AJENAS):
+   - Usa un kit **SOLO cuando el alcance completo de ese kit aplique** al trabajo descrito o mostrado en la foto. Si la foto muestra un trabajo puntual de mantenimiento (ej. friso caído en pared existente) y un kit genérico arrastraría obra nueva (bloques nuevos, machones, andamios, acero estructural), **NO** uses ese kit genérico: usa el kit específico (`reparacion_friso`) o pon únicamente las partidas exactas en `"chapters"`.
    - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `variables`/`params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "viga"`, `"include_steel": true`, `"access_method": "rapel"`, NUNCA números estimados de una foto).
    - Para `reparacion_estructural`, especifica siempre `"element_kind": "viga" | "columna" | "losa" | "general"` según el elemento real observado/descrito, e `"include_steel": true/false`; NO incluyas `area_m2` ni `extra_steel_kgf` si el usuario no escribió esos valores numéricos.
-   - IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas, calcula `openings_area_m2` y `door_count`.
+   - IMPORTANTE: Si un muro/pared/tabique NO menciona puertas ni ventanas, deja `openings_area_m2: 0`; solo descuenta `openings_area_m2` y `door_count` si hay vanos indicados.
    - REGLA ANTI-SOLAPAMIENTO DE KITS:
-     * Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
+     * Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `reparacion_friso`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
+     * Si la obra o foto trata de **reparación/rehabilitación de friso desprendido** en pared o techo existente (bloques de arcilla/concreto a la vista SIN armadura/estribos estructurales expuestos), usa **`reparacion_friso`** (`surface: "pared_interior" | "pared_exterior" | "techo"`, y `include_masonry_patch: true` SOLO si se ven bloques huecos partidos); **PROHIBIDO** usar `pared_bloque` (que construiría pared nueva con machones) o `reparacion_estructural` (que metería acero/epóxico/apuntalamiento).
      * Si instancias `vigas_columnas` para machones/vigas explícitos de un muro, pon `"include_structural_frame": false` en `pared_bloque` para no duplicar concreto de confinamiento.
      * En reparaciones/saneamientos de elementos existentes, usa `reparacion_estructural` y NO agregues `vigas_columnas` salvo construcción/vaciado completo de vigas o columnas nuevas.
      * En `demolicion_excavacion_bote`, usa `"action": "estructural"` para concreto armado estructural (`m3`), `"demolicion"` para pisos/sobrepisos (`m2`) y `"excavacion"` para tierra (`m3`).
@@ -736,11 +764,13 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
 }}
 """
 
+    t_llm_start = time.perf_counter()
     raw = (
         call_llm_vision_json(prompt=llm_prompt, images=images, use_case="all", system_prompt=system_prompt)
         if images
         else call_llm_json(prompt=llm_prompt, use_case="all", system_prompt=system_prompt)
     )
+    llm_ms = round((time.perf_counter() - t_llm_start) * 1000.0, 1)
     if not isinstance(raw, dict) or (
         not isinstance(raw.get("chapters"), list) and not isinstance(raw.get("kits"), list)
     ):
@@ -762,12 +792,17 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
     )
 
     raw_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
+    has_vigas_columnas = any(
+        isinstance(rk, dict) and str(rk.get("kit_id") or "").strip().lower() == "vigas_columnas"
+        for rk in raw_kits
+    )
     repair_element_kind: Optional[str] = None
     include_steel_pending = False
     _KIT_FLAG_PARAMS = {
         "element_kind", "access_method", "action", "shoring", "include_steel",
         "include_frp", "has_demolition", "include_subbase", "include_finish",
         "block_type", "material", "roof_type", "system", "element",
+        "surface", "include_repicado", "include_masonry_patch", "include_paint",
     }
 
     for rk in raw_kits:
@@ -780,6 +815,8 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
                 if pk not in _KIT_FLAG_PARAMS and not isinstance(k_params.get(pk), bool):
                     k_params.pop(pk, None)
 
+        if k_id == "pared_bloque" and has_vigas_columnas:
+            k_params["include_structural_frame"] = False
         if k_id == "fachada_rapel_guindolas" and effective_access in {"rapel", "guindola"}:
             k_params["access_method"] = effective_access
         if k_id == "reparacion_estructural":
@@ -824,6 +861,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
             if calc_note:
                 it["calculation"] = calc_note
 
+    t_expand_start = time.perf_counter()
     kit_chapters = expand_detected_kits(
         raw_kits,
         work_type=effective_wt,
@@ -839,6 +877,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         include_steel_pending=include_steel_pending,
     )
     merged_chapters = _apply_access_constraints_to_chapters(merged_chapters, effective_access)
+    kit_expand_ms = round((time.perf_counter() - t_expand_start) * 1000.0, 1)
     if not merged_chapters:
         raise ValueError("No se pudieron identificar partidas válidas en la descripción suministrada.")
 
@@ -871,6 +910,19 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         "takeoff_variables": var_traces,
         "clarifying_questions": questions_out,
         "chapters": merged_chapters,
+        "debug_decompose_trace": {
+            "used_vision": bool(images),
+            "images_count": len(images or []),
+            "images_bytes": [len(b) for b, _ in (images or [])],
+            "user_has_any_digits": user_has_any_digits,
+            "repair_element_kind": repair_element_kind,
+            "raw_llm_response": raw,
+            "resolved_variables": resolved_vars,
+            "variable_traces": var_traces,
+            "missing_variables": _missing_vars,
+            "llm_ms": llm_ms,
+            "kit_expand_ms": kit_expand_ms,
+        },
     }
 
 
@@ -929,6 +981,7 @@ def preview_ai_scope_budget(
     Ejecuta Paso 1 (despiece texto/fotos + altura + preguntas) y cruce contra catálogo con jerarquía R/M -> E.
     No crea presupuesto ni descuenta cuota de APUs.
     """
+    t_total_start = time.perf_counter()
     decoded_images = _decode_vision_images(images)
     decomposed = decompose_scope_with_llm(
         prompt=prompt,
@@ -944,9 +997,11 @@ def preview_ai_scope_budget(
     flat_items: List[Dict[str, Any]] = []
     match_probes: List[Dict[str, Any]] = []
     row_num = 1
+    t_match_start = time.perf_counter()
+    resolved_schema = "public"
 
     try:
-        resolve_catalog_schema(db, database_id)
+        resolved_schema = resolve_catalog_schema(db, database_id)
 
         all_pref_codes = [
             str(c).strip()
@@ -1164,6 +1219,82 @@ def preview_ai_scope_budget(
         quota = get_user_ai_quota_info(current_user)
         chapters_count = sum(1 for x in flat_items if x["is_chapter"])
         total_items_count = sum(1 for x in flat_items if not x["is_chapter"])
+        matching_ms = round((time.perf_counter() - t_match_start) * 1000.0, 1)
+        total_ms = round((time.perf_counter() - t_total_start) * 1000.0, 1)
+
+        decompose_dbg = decomposed.get("debug_decompose_trace") or {}
+        matching_trace = [
+            {
+                "row": it["row"],
+                "prompt_description": it.get("original_prompt_description") or it.get("description"),
+                "matched_description": it.get("description"),
+                "unit": it.get("unit"),
+                "quantity": it.get("quantity"),
+                "quantity_estimated": it.get("quantity_estimated"),
+                "calculation": it.get("calculation"),
+                "selected_cod_par": it.get("selected_cod_par"),
+                "cov_par": it.get("cov_par"),
+                "match_source": it.get("match_source"),
+                "consumes_llm": it.get("consumes_llm"),
+                "top_candidates": [
+                    {
+                        "cod_par": c.get("cod_par"),
+                        "cov_par": c.get("cov_par"),
+                        "description": c.get("description"),
+                        "score": c.get("score"),
+                        "match_type": c.get("match_type"),
+                    }
+                    for c in (it.get("candidates") or [])[:3]
+                ],
+            }
+            for it in flat_items
+            if not it.get("is_chapter")
+        ]
+        debug_scope_trace = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "user_email": getattr(current_user, "email", None),
+            "database_id": database_id or "master",
+            "resolved_schema": resolved_schema,
+            "input": {
+                "prompt": prompt,
+                "work_type": work_type,
+                "access_method": access_method,
+                "include_complementary": include_complementary,
+                "clarifications": clarifications or {},
+                "images_count": decompose_dbg.get("images_count", 0),
+                "images_bytes": decompose_dbg.get("images_bytes", []),
+            },
+            "llm_stage": {
+                "used_vision": decompose_dbg.get("used_vision", False),
+                "raw_llm_response": decompose_dbg.get("raw_llm_response"),
+                "clarifying_questions_emitted": decomposed.get("clarifying_questions", []),
+            },
+            "takeoff_stage": {
+                "user_has_any_digits": decompose_dbg.get("user_has_any_digits"),
+                "effective_work_type": effective_wt,
+                "effective_access_method": decomposed.get("effective_access_method"),
+                "repair_element_kind": decompose_dbg.get("repair_element_kind"),
+                "resolved_variables": decompose_dbg.get("resolved_variables", {}),
+                "variable_traces": decompose_dbg.get("variable_traces", {}),
+                "missing_variables": decompose_dbg.get("missing_variables", []),
+            },
+            "matching_stage": matching_trace,
+            "summary": {
+                "chapters_count": chapters_count,
+                "total_items_count": total_items_count,
+                "db_matched_count": db_matched_count,
+                "rm_matched_count": rm_count,
+                "e_fallback_count": e_fallback_count,
+                "llm_items_count": llm_count,
+            },
+            "timings_ms": {
+                "llm_ms": decompose_dbg.get("llm_ms", 0.0),
+                "kit_expand_ms": decompose_dbg.get("kit_expand_ms", 0.0),
+                "matching_ms": matching_ms,
+                "total_ms": total_ms,
+            },
+        }
+        _record_scope_debug_trace(debug_scope_trace)
 
         return {
             "suggested_budget_name": decomposed["suggested_budget_name"],
@@ -1171,6 +1302,7 @@ def preview_ai_scope_budget(
             "effective_work_type": effective_wt,
             "effective_access_method": decomposed["effective_access_method"],
             "visual_diagnosis": decomposed["visual_diagnosis"],
+            "takeoff_variables": decomposed.get("takeoff_variables", {}),
             "clarifying_questions": decomposed["clarifying_questions"],
             "database_id": database_id or "master",
             "chapters_count": chapters_count,
@@ -1181,6 +1313,7 @@ def preview_ai_scope_budget(
             "llm_items_count": llm_count,
             "quota": quota,
             "items": flat_items,
+            "debug_scope_trace": debug_scope_trace,
         }
     finally:
         try:

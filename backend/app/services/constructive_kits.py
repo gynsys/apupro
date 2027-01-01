@@ -132,7 +132,7 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
 
     # --- 6..15 ALBAÑILERÍA, ACABADOS, INSTALACIONES BASE ---
     _kit("pared_bloque", "06_Pared_Bloque", "Pared de Bloques Completa", "Albañilería y Acabados", 6,
-         {"length_m": 5.0, "height_m": 2.6, "openings_area_m2": 1.68, "thickness_cm": 15, "block_type": "arcilla", "plaster_faces": 2, "include_paint": True, "include_structural_frame": True},
+         {"length_m": 5.0, "height_m": 2.6, "openings_area_m2": 0.0, "thickness_cm": 15, "block_type": "arcilla", "plaster_faces": 2, "include_paint": True, "include_structural_frame": True},
          [
              _rule(*_E4, "CONSTRUCCION DE PAREDES DE BLOQUES HUECOS DE ARCILLA, ACABADO CORRIENTE", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Mampostería neta de arcilla descontando vanos", ["EA7FE1F6", "F02102EF"], cond="block_type != 'concreto'"),
              _rule(*_E4, "CONSTRUCCION DE PAREDES DE BLOQUES DE CONCRETO, ACABADO CORRIENTE, E=15CM", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Mampostería neta de bloques de concreto", ["M411041015", "M411041010", "B05014"], cond="block_type == 'concreto'"),
@@ -726,6 +726,22 @@ DEFAULT_KITS_DEFINITIONS: List[Dict[str, Any]] = [
              _rule(*_E8, "SUMINISTRO Y COLOCACION DE APOYOS ELASTOMERICOS DE NEOPRENO Y JUNTAS DE DILATACION", "m", "deck_width_m * 2.0", "2 juntas × {deck_width_m:g}m = {qty:.2f} ml", "Neoprenos y juntas metálicas de tablero (Motor V4)", [], cond="include_comp", comp=True),
              _rule(*_E8, "SUMINISTRO E INSTALACION DE BARANDAS METALICAS VIALES Y PEATONALES EN PUENTE", "m", "span_length_m * 2.0", "2 bordes × {span_length_m:g}m = {qty:.2f} ml", "Barandas de protección lateral en tablero", ["CDF010"], cond="include_comp", comp=True),
          ]),
+    _kit("reparacion_friso", "71_Reparac_Friso", "Reparación / Rehabilitación de Frisos (Pared o Techo)", "Albañilería y Acabados", 71,
+         {"area_m2": 10.0, "surface": "pared_interior", "include_repicado": True, "include_masonry_patch": False, "masonry_patch_pct": 0.15, "include_paint": True},
+         [
+             _rule(*_E4, "REPICADO DE FRISO INTERIOR EN PARED PARA ACONDICIONAMIENTO DE SUPERFICIE", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Desprendimiento de friso flojo existente en pared interior", ["8F059BAA", "B01099"], cond="include_repicado and surface == 'pared_interior'"),
+             _rule(*_E4, "REPICADO DE FRISO EXTERIOR EN PARED PARA ACONDICIONAMIENTO DE SUPERFICIE", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Desprendimiento de friso flojo existente en pared exterior", ["72A82549", "LAI059"], cond="include_repicado and surface == 'pared_exterior'"),
+             _rule(*_E4, "REPICADO DE FRISO INTERIOR EN TECHO PARA ACONDICIONAMIENTO DE SUPERFICIE", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Desprendimiento de friso flojo existente en techo", ["4F60C128", "B01099"], cond="include_repicado and surface == 'techo'"),
+             _rule(*_E4, "RESANEO PUNTUAL DE PARED DE BLOQUES DE ARCILLA DETERIORADOS", "m2", "max(0.25, net_area * masonry_patch_pct)", "{net_area:.2f} m² × {masonry_patch_pct:g} = {qty:.2f} m²", "Sustitución puntual de bloques rotos previo al friso", [], cond="include_masonry_patch"),
+             _rule(*_E4, "CONSTRUCCION DE REVESTIMIENTO INTERIOR EN PAREDES CON MORTERO A BASE DE CAL, ACABADO LISO. INCLUYE FRISO BASE", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Friso nuevo interior hasta acabado liso", ["M412102003", "M412103003", "B05009"], cond="surface != 'pared_exterior'"),
+             _rule(*_E4, "CONSTRUCCION DE REVESTIMIENTO EXTERIOR EN PAREDES CON MORTERO A BASE DE CAL, ACABADO LISO. INCLUYE FRISO BASE", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Friso nuevo exterior hasta acabado liso", ["M412202003"], cond="surface == 'pared_exterior'"),
+             _rule(*_E4, "SELLADOR ANTIALCALINO EN PAREDES FRISADAS APLICADO CON RODILLO", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Imprimación antialcalina previa a pintura", ["EAP168"], cond="include_paint and include_comp", comp=True),
+             _rule(*_E4, "PINTURA DE CAUCHO INTERIOR EN PAREDES", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Acabado final con pintura de caucho interior", ["63283667", "EAP005"], cond="include_paint and surface != 'pared_exterior' and surface != 'techo'"),
+             _rule(*_E4, "PINTURA DE CAUCHO INTERIOR EN TECHOS Y LOSAS", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Acabado final con pintura de caucho en techo", ["F2FD820D", "B10005"], cond="include_paint and surface == 'techo'"),
+             _rule(*_E4, "PINTURA DE CAUCHO EXTERIOR EN PAREDES", "m2", "net_area", "{area_src} = {qty:.2f} m²", "Acabado final con pintura de caucho exterior", ["EAP003"], cond="include_paint and surface == 'pared_exterior'"),
+             _rule(*_E9, "TRANSPORTE Y BOTE DE ESCOMBROS HASTA 50 KMS", "m3", "net_area * 0.025 * 1.30", "{net_area:.2f} m² × 2.5cm × 1.30 = {qty:.2f} m³", "Bote de escombros de friso picado", ["V27E22", "V02003"], cond="include_repicado and include_comp", comp=True),
+         ],
+         description="Reparación de friso desprendido en pared existente sin construir pared nueva (surface: 'pared_interior' | 'pared_exterior' | 'techo')"),
 ]
 
 
@@ -848,7 +864,7 @@ def expand_detected_kits(
     chapters_map: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     _STRING_ENUM_PARAMS = {
         "element_kind", "access_method", "action", "block_type",
-        "material", "roof_type", "system", "element",
+        "material", "roof_type", "system", "element", "surface",
     }
 
     for idx, entry in enumerate(detected_kits):

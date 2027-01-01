@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Cpu,
   Database,
+  Download,
   HelpCircle,
   Loader2,
   Sparkles,
@@ -17,6 +18,7 @@ import {
 import { toast } from 'react-hot-toast';
 import { useDatabaseContext } from '../../contexts/DatabaseContext';
 import { budgetService } from '../../services/budgetService';
+import { saveDebugJsonFile } from '../../utils/debugStorage';
 import DecimalInput from '../DecimalInput';
 
 const MAX_SITE_PHOTOS = 3;
@@ -416,6 +418,21 @@ export default function AiScopeBudgetPanel({
       }
 
       const questions = data.clarifying_questions || [];
+      if (data?.debug_scope_trace && localStorage.getItem('auto_download_debug_json') === 'true') {
+        const fname = `debug_ai_scope_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+        saveDebugJsonFile(data.debug_scope_trace, fname)
+          .then((res) => {
+            if (res?.method === 'filesystem') {
+              toast.success(`Debug guardado en ${res.dirName}/${res.filename}`, { icon: '📁' });
+            } else {
+              toast.success('Debug JSON de presupuesto descargado', { icon: '📥' });
+            }
+          })
+          .catch((err) => {
+            console.error('Error auto-guardando debug_ai_scope:', err);
+          });
+      }
+
       if (!explicitClarifications && questions.length > 0) {
         setClarifications({});
         setStep('clarify');
@@ -426,6 +443,22 @@ export default function AiScopeBudgetPanel({
       toast.error(error?.message || 'Error al analizar la descripción de la obra');
     } finally {
       setAnalyzingStage(0);
+    }
+  };
+
+  const handleDownloadScopeDebugJson = async () => {
+    if (!previewData?.debug_scope_trace) return;
+    try {
+      const fname = `debug_ai_scope_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+      const res = await saveDebugJsonFile(previewData.debug_scope_trace, fname);
+      if (res?.method === 'filesystem') {
+        toast.success(`Debug guardado en ${res.dirName}/${res.filename}`, { icon: '📁' });
+      } else {
+        toast.success('Debug JSON descargado', { icon: '📥' });
+      }
+    } catch (err) {
+      console.error('Error descargando Debug JSON:', err);
+      toast.error('No se pudo descargar Debug JSON');
     }
   };
 
@@ -586,6 +619,18 @@ export default function AiScopeBudgetPanel({
         >
           {(step === 'clarify' || (previewData?.clarifying_questions || []).length > 0) ? '3.' : '2.'} Revisión, Metrados y Consumo LLM
         </span>
+
+        {previewData?.debug_scope_trace && step !== 'prompt' && (
+          <button
+            type="button"
+            onClick={handleDownloadScopeDebugJson}
+            title="Descargar traza técnica completa (LLM crudo, kits, variables AST y matching) en JSON"
+            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-mono font-bold shadow-xs cursor-pointer"
+          >
+            <Download size={12} />
+            <span>Debug JSON</span>
+          </button>
+        )}
       </div>
 
       {step === 'prompt' ? (

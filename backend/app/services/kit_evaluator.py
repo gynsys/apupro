@@ -316,6 +316,7 @@ def build_kit_env(
     user_params: Dict[str, Any],
     work_type: str,
     include_complementary: bool,
+    require_explicit_dimensions: bool = False,
 ) -> Tuple[Dict[str, Any], str, bool]:
     """
     Construye el diccionario de variables geométricas derivadas para evaluar
@@ -356,6 +357,10 @@ def build_kit_env(
     # Derivación geométrica estándar compartida por todos los kits
     l_val = float(env.get("length_m") or 0.0)
     w_val = float(env.get("width_m") or env.get("height_m") or env.get("sidewalk_width_m") or 0.0)
+    if require_explicit_dimensions and "openings_area_m2" not in (user_params or {}):
+        env["openings_area_m2"] = 0.0
+    if require_explicit_dimensions and "door_count" not in (user_params or {}):
+        env["door_count"] = 0.0
     openings = max(0.0, float(env.get("openings_area_m2") or 0.0))
 
     raw_area = float(env.get("area_m2") or env.get("area") or 0.0)
@@ -443,6 +448,7 @@ def evaluate_declarative_kit(
         user_params=user_params or {},
         work_type=work_type,
         include_complementary=include_complementary,
+        require_explicit_dimensions=require_explicit_dimensions,
     )
 
     out: List[Dict[str, Any]] = []
