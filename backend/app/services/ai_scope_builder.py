@@ -49,6 +49,10 @@ from app.services.constructive_kits import (
     build_kit_prompt_guide,
     expand_detected_kits,
 )
+from app.services.kit_evaluator import (
+    evaluate_item_takeoff_formula,
+    evaluate_takeoff_variables,
+)
 from app.services.llm_router import call_llm_json, call_llm_vision_json
 
 _SAFE_SCHEMA_RE = re.compile(r"^[a-zA-Z0-9_]+$")
@@ -665,21 +669,26 @@ REGLAS TÉCNICAS:
 1. {wt_hint}
 2. {complementary_rule}
 3. ACCESO / TRABAJO EN ALTURA: {access_hint}
-4. USO OBLIGATORIO DE KITS:
+4. CÓMPUTO MÉTRICO MULTIPROPÓSITO (`"variables"` + `"kits"` MULTI-INSTANCIA + `"qty_formula"`):
+   - Si la obra combina múltiples elementos, secciones, espaciamientos o despieces (muro + machones + vigas + reja tubular, estructuras de varios niveles, cercas, tanques, etc.), define un arreglo `"variables"` con cada medida dada por el usuario y cada fórmula derivada simbólica (ej. `{{"name": "n_machones", "expr": "ceil(L / sep_machon) + 1", "unit": "und"}}`).
+   - **REGLA DE ORO DE VARIABLES:** NUNCA inventes el valor de una variable raíz (ej. longitud total `L` o separación) que no esté escrito en el prompt/aclaratorias; si falta, pon `"expr": null` y pregúntala en `"clarifying_questions"`.
+   - Puedes instanciar el **mismo `kit_id` varias veces** con distinta `"label"` si hay secciones o tramos distintos (ej. un `vigas_columnas` con `"label": "Machones 0.25x0.25"` y otro `vigas_columnas` con `"label": "Viga intermedia 0.15x0.10"`). Los parámetros numéricos de `kits[*].params` aceptan fórmulas simbólicas que usen tus `"variables"` (ej. `"length_m": "L_neta"`, `"count": "n_machones"`).
+   - Para carpintería metálica, perfiles o partidas libres con cómputo compuesto en `"chapters"`, pon `"qty_formula"` usando las variables y constantes estándar disponibles en Python AST (`TUBE_1X1_KGM`=1.38, `TUBE_2X1_KGM`=2.15, `TUBE_2X2_KGM`=2.95, `TUBE_3X1_5_KGM`=3.45, `TUBE_4X2_KGM`=5.35, `REBAR_2_KGM`..`REBAR_8_KGM`, `STEEL_DENSITY_KG_M3`=7850, `ceil`, `floor`, `sqrt`, `min`, `max`).
+5. USO OBLIGATORIO DE KITS:
    - Si el usuario describe (o la foto muestra) un elemento constructivo del catálogo, ponlo en `"kits"` con su `"kit_id"` exacto.
-   - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "viga"`, `"include_steel": true`, `"access_method": "rapel"`, NUNCA números estimados de una foto).
+   - **PROHIBIDO INVENTAR CANTIDADES O MEDIDAS:** Si el usuario dio dimensiones/cantidades explícitas (en el texto o en aclaratorias), extráelas en `variables`/`params`. Si **NO** dio dimensiones ni cantidades, deja `params: {{}}` (o solo flags/tipos como `"element_kind": "viga"`, `"include_steel": true`, `"access_method": "rapel"`, NUNCA números estimados de una foto).
    - Para `reparacion_estructural`, especifica siempre `"element_kind": "viga" | "columna" | "losa" | "general"` según el elemento real observado/descrito, e `"include_steel": true/false`; NO incluyas `area_m2` ni `extra_steel_kgf` si el usuario no escribió esos valores numéricos.
    - IMPORTANTE: Si un muro/pared/tabique tiene puerta o ventana con medidas, calcula `openings_area_m2` y `door_count`.
    - REGLA ANTI-SOLAPAMIENTO DE KITS:
      * Kits que YA incluyen su propia demolición/repicado y bote (`reparacion_estructural`, `piso_clasico`, `pisos_modernos`, `impermeabilizacion`, `bano_completo`, `cocina_granito`) NO deben duplicarse agregando también `demolicion_excavacion_bote`, salvo que exista otra demolición o excavación independiente.
+     * Si instancias `vigas_columnas` para machones/vigas explícitos de un muro, pon `"include_structural_frame": false` en `pared_bloque` para no duplicar concreto de confinamiento.
      * En reparaciones/saneamientos de elementos existentes, usa `reparacion_estructural` y NO agregues `vigas_columnas` salvo construcción/vaciado completo de vigas o columnas nuevas.
-     * Cuando `vigas_columnas` aplique a vigas Y columnas nuevas a la vez, usa `"element_kind": "ambos"`.
      * En `demolicion_excavacion_bote`, usa `"action": "estructural"` para concreto armado estructural (`m3`), `"demolicion"` para pisos/sobrepisos (`m2`) y `"excavacion"` para tierra (`m3`).
    - NO repitas dentro de `"chapters"` las partidas que ya expandirá automáticamente ese kit.
-5. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
-   - Únicamente si hay actividades que no encajen en ningún `kit_id`, agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
-   - Si el usuario NO dio medidas ni cantidades para una partida libre, pon `"quantity": 0.0` y `"quantity_estimated": true`.
-6. PREGUNTAS DE DELIMITACIÓN (`clarifying_questions`):
+6. PARTIDAS LIBRES EN `"chapters"` (SOLO LO QUE NO SEA KIT):
+   - Únicamente si hay actividades que no encajen en ningún `kit_id` (o si necesitas despiezar un elemento específico como una reja tubular `2x1"` + `1x1"`), agrúpalas por Capítulo COVENIN (E1..E9), redactadas en MAYÚSCULAS estilo COVENIN con unidad estándar (`m2, m, m3, pza, und, kgf, pto, sg, vje`).
+   - Si el usuario NO dio medidas suficientes para evaluar `qty_formula`, pon `"quantity": 0.0` y `"quantity_estimated": true`.
+7. PREGUNTAS DE DELIMITACIÓN (`clarifying_questions`):
    - {clarifying_rule}
 
 Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
@@ -687,6 +696,9 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
   "suggested_budget_name": "Nombre breve del proyecto en Title Case",
   "detected_work_type": "rehab",
   "visual_diagnosis": "Resumen técnico breve (1-2 líneas) de lo observado en fotos/descripción",
+  "variables": [
+    {{"name": "L", "expr": 20.0, "unit": "m"}}
+  ],
   "clarifying_questions": [
     {{
       "id": "acceso_altura",
@@ -699,6 +711,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
   "kits": [
     {{
       "kit_id": "losa_maciza",
+      "label": "",
       "params": {{}}
     }}
   ],
@@ -710,6 +723,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         {{
           "description": "DESCRIPCION TECNICA EN MAYUSCULAS",
           "unit": "m2",
+          "qty_formula": "L * 1.50",
           "quantity": 0.0,
           "quantity_estimated": true,
           "calculation": "Sin metrado en descripción",
@@ -742,10 +756,19 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
     user_has_any_digits = bool(re.search(r"\d", user_text_only))
     user_has_steel_kg = bool(re.search(r"\b\d+(?:[.,]\d+)?\s*(?:kg|kgf|kilogramos?|kilos?)\b", user_text_only, re.IGNORECASE))
 
+    resolved_vars, var_traces, _missing_vars = evaluate_takeoff_variables(
+        raw.get("variables"),
+        user_has_digits=user_has_any_digits,
+    )
+
     raw_kits = raw.get("kits") if isinstance(raw.get("kits"), list) else []
     repair_element_kind: Optional[str] = None
     include_steel_pending = False
-    _KIT_FLAG_PARAMS = {"element_kind", "access_method", "action", "shoring", "include_steel", "include_frp", "has_demolition", "include_subbase", "include_finish"}
+    _KIT_FLAG_PARAMS = {
+        "element_kind", "access_method", "action", "shoring", "include_steel",
+        "include_frp", "has_demolition", "include_subbase", "include_finish",
+        "block_type", "material", "roof_type", "system", "element",
+    }
 
     for rk in raw_kits:
         if not isinstance(rk, dict):
@@ -754,7 +777,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         k_params = rk.setdefault("params", {}) if isinstance(rk.get("params"), dict) else {}
         if not user_has_any_digits:
             for pk in list(k_params.keys()):
-                if pk not in _KIT_FLAG_PARAMS and isinstance(k_params.get(pk), (int, float)) and not isinstance(k_params.get(pk), bool):
+                if pk not in _KIT_FLAG_PARAMS and not isinstance(k_params.get(pk), bool):
                     k_params.pop(pk, None)
 
         if k_id == "fachada_rapel_guindolas" and effective_access in {"rapel", "guindola"}:
@@ -782,15 +805,24 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
                 k_params["include_steel"] = include_steel_pending
 
     raw_chapters = raw.get("chapters") if isinstance(raw.get("chapters"), list) else []
-    if not user_has_any_digits:
-        for ch in raw_chapters:
-            if not isinstance(ch, dict):
+    for ch in raw_chapters:
+        if not isinstance(ch, dict):
+            continue
+        for it in (ch.get("items") or []):
+            if not isinstance(it, dict):
                 continue
-            for it in (ch.get("items") or []):
-                if isinstance(it, dict):
-                    it["quantity"] = 0.0
-                    it["quantity_estimated"] = True
-                    it["calculation"] = "Sin medidas en el prompt (por computar)"
+            qty_val, qty_est, calc_note = evaluate_item_takeoff_formula(
+                it.get("qty_formula"),
+                resolved_vars,
+                raw_qty=it.get("quantity"),
+                unit=str(it.get("unit") or "").strip(),
+                user_has_digits=user_has_any_digits,
+            )
+            it["quantity"] = qty_val
+            if it.get("qty_formula") or not user_has_any_digits or qty_val <= 0:
+                it["quantity_estimated"] = qty_est
+            if calc_note:
+                it["calculation"] = calc_note
 
     kit_chapters = expand_detected_kits(
         raw_kits,
@@ -798,6 +830,7 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         include_complementary=include_complementary,
         db=db,
         require_explicit_dimensions=True,
+        takeoff_env=resolved_vars,
     )
     merged_chapters = _merge_kit_and_free_chapters(kit_chapters, raw_chapters)
     merged_chapters = _apply_structural_repair_guards(
@@ -834,7 +867,8 @@ Devuelve ÚNICAMENTE un objeto JSON con este esquema exacto:
         "detected_work_type": detected,
         "effective_work_type": effective_wt,
         "effective_access_method": effective_access,
-        "visual_diagnosis": str(raw.get("visual_diagnosis") or "").strip()[:500],
+        "visual_diagnosis": visual_diagnosis,
+        "takeoff_variables": var_traces,
         "clarifying_questions": questions_out,
         "chapters": merged_chapters,
     }

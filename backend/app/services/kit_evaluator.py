@@ -44,7 +44,165 @@ _SAFE_FUNCS = {
     "abs": abs,
     "sqrt": math.sqrt,
     "ceil": math.ceil,
+    "floor": math.floor,
+    "pow": pow,
 }
+
+ENGINEERING_CONSTANTS: Dict[str, float] = {
+    "pi": math.pi,
+    "STEEL_DENSITY_KG_M3": 7850.0,
+    "REBAR_2_KGM": 0.25,
+    "REBAR_3_KGM": 0.56,
+    "REBAR_4_KGM": 0.99,
+    "REBAR_5_KGM": 1.55,
+    "REBAR_6_KGM": 2.24,
+    "REBAR_7_KGM": 3.04,
+    "REBAR_8_KGM": 3.97,
+    "TUBE_1X1_KGM": 1.38,
+    "TUBE_2X1_KGM": 2.15,
+    "TUBE_2X2_KGM": 2.95,
+    "TUBE_3X1_5_KGM": 3.45,
+    "TUBE_4X2_KGM": 5.35,
+}
+
+_SAFE_VAR_NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,40}$")
+
+
+def _extract_missing_vars(expr: str, env: Dict[str, Any]) -> List[str]:
+    """Devuelve las variables referenciadas en `expr` que no existen en `env`."""
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except Exception:
+        return []
+    known = set(env.keys()) | set(_SAFE_FUNCS.keys()) | set(ENGINEERING_CONSTANTS.keys())
+    missing: List[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id not in known and node.id not in missing:
+            missing.append(node.id)
+    return missing
+
+
+def resolve_formula_value(expr: Any, env: Dict[str, Any]) -> Tuple[Optional[float], List[str]]:
+    """Evalúa un número o fórmula AST simbólica contra `env` + constantes de ingeniería."""
+    if expr is None or expr == "":
+        return None, []
+    if isinstance(expr, (int, float)) and not isinstance(expr, bool):
+        return round(max(0.0, float(expr)), 4), []
+    clean = str(expr).strip()
+    if not clean:
+        return None, []
+    full_env: Dict[str, Any] = {**ENGINEERING_CONSTANTS, **env}
+    missing = _extract_missing_vars(clean, full_env)
+    if missing:
+        return None, missing
+    try:
+        tree = ast.parse(clean, mode="eval")
+        val = float(_eval_ast_node(tree, full_env))
+        if math.isnan(val) or math.isinf(val):
+            return None, []
+        return round(max(0.0, val), 4), []
+    except Exception:
+        return None, []
+
+
+def evaluate_takeoff_variables(
+    raw_vars: Any,
+    user_has_digits: bool = True,
+) -> Tuple[Dict[str, float], Dict[str, str], List[str]]:
+    """
+    Resuelve un grafo ordenado de variables y fórmulas compartidas del presupuesto.
+    Devuelve (resolved_vars, traces, missing_vars).
+    """
+    entries: List[Tuple[str, Any, str]] = []
+    if isinstance(raw_vars, dict):
+        for k, v in raw_vars.items():
+            name = str(k or "").strip()
+            if _SAFE_VAR_NAME_RE.match(name):
+                entries.append((name, v, ""))
+    elif isinstance(raw_vars, list):
+        for item in raw_vars:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            if not _SAFE_VAR_NAME_RE.match(name):
+                continue
+            val = item.get("expr") if "expr" in item else item.get("value")
+            unit = str(item.get("unit") or "").strip()[:16]
+            entries.append((name, val, unit))
+
+    if not entries or not user_has_digits:
+        missing_only = [name for name, _, _ in entries]
+        return {}, {}, missing_only
+
+    resolved: Dict[str, float] = {}
+    traces: Dict[str, str] = {}
+    pending = list(entries)
+    missing_vars: List[str] = []
+
+    for _ in range(4):
+        next_pending: List[Tuple[str, Any, str]] = []
+        progressed = False
+        for name, raw_val, unit in pending:
+            if name in ENGINEERING_CONSTANTS or name in _SAFE_FUNCS:
+                continue
+            val, missing = resolve_formula_value(raw_val, resolved)
+            if val is not None:
+                resolved[name] = val
+                expr_txt = str(raw_val).strip()
+                suffix = f" {unit}" if unit else ""
+                if expr_txt and re.search(r"[a-zA-Z_+\-*/]", expr_txt) and not re.match(r"^-?\d+(\.\d+)?$", expr_txt):
+                    traces[name] = f"{name} = {expr_txt} = {val:g}{suffix}"
+                else:
+                    traces[name] = f"{name} = {val:g}{suffix}"
+                progressed = True
+            else:
+                next_pending.append((name, raw_val, unit))
+                for m in missing:
+                    if m not in missing_vars:
+                        missing_vars.append(m)
+        pending = next_pending
+        if not pending or not progressed:
+            break
+
+    for name, _, _ in pending:
+        if name not in resolved and name not in missing_vars:
+            missing_vars.append(name)
+
+    return resolved, traces, missing_vars
+
+
+def evaluate_item_takeoff_formula(
+    qty_formula: Any,
+    env: Dict[str, Any],
+    raw_qty: Any = 0.0,
+    unit: str = "",
+    user_has_digits: bool = True,
+) -> Tuple[float, bool, str]:
+    """
+    Evalúa la fórmula de cómputo de una partida libre usando variables compartidas + constantes.
+    Si falta una variable necesaria, devuelve 0.0 marcado como estimado (`Por medir`).
+    """
+    if not user_has_digits:
+        return 0.0, True, "Sin medidas en el prompt (por computar)"
+
+    clean_formula = str(qty_formula or "").strip()
+    if clean_formula:
+        val, missing = resolve_formula_value(clean_formula, env)
+        if val is not None and val > 0:
+            unit_lbl = f" {unit}" if unit else ""
+            return round(val, 4), False, f"{clean_formula} = {val:.2f}{unit_lbl}"[:240]
+        if missing:
+            missing_str = ", ".join(missing[:3])
+            return 0.0, True, f"Por computar (requiere definir: {missing_str})"[:240]
+        return 0.0, True, "Por computar (fórmula incompleta)"
+
+    try:
+        num = max(0.0, float(raw_qty if raw_qty is not None else 0.0))
+    except (TypeError, ValueError):
+        num = 0.0
+    if num > 0:
+        return round(num, 4), False, ""
+    return 0.0, True, "Sin medidas en el prompt (por computar)"
 
 
 def _to_bool(val: Any, default: bool = False) -> bool:

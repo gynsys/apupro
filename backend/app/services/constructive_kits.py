@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import logger
 from app.db.models.constructive_kit import ConstructiveKit
-from app.services.kit_evaluator import evaluate_declarative_kit
+from app.services.kit_evaluator import evaluate_declarative_kit, resolve_formula_value
 
 _kits_cache_lock = threading.Lock()
 _kits_cache: Optional[List[Dict[str, Any]]] = None
@@ -834,35 +834,65 @@ def expand_detected_kits(
     include_complementary: bool = True,
     db: Optional[Session] = None,
     require_explicit_dimensions: bool = False,
+    takeoff_env: Optional[Dict[str, float]] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Expande los kits constructivos detectados en capítulos COVENIN y partidas con cómputo calculado,
-    consolidando partidas idénticas o logísticas compartidas entre múltiples kits.
+    Expande los kits constructivos detectados (incluyendo múltiples instancias con distinto `label`)
+    en capítulos COVENIN y partidas con cómputo calculado vía variables/fórmulas AST,
+    consolidando partidas compartidas entre múltiples elementos.
     """
     if not detected_kits:
         return []
 
     kits_by_id = {k["kit_id"]: k for k in get_all_kits(db=db, active_only=True)}
     chapters_map: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    _STRING_ENUM_PARAMS = {
+        "element_kind", "access_method", "action", "block_type",
+        "material", "roof_type", "system", "element",
+    }
 
-    for entry in detected_kits:
+    for idx, entry in enumerate(detected_kits):
         if not isinstance(entry, dict):
             continue
         kit_id = str(entry.get("kit_id") or "").strip().lower()
         kdef = kits_by_id.get(kit_id)
         if kdef is None:
             continue
-        params = entry.get("params") if isinstance(entry.get("params"), dict) else {}
+        instance_key = f"{kit_id}#{idx}"
+        label = str(entry.get("label") or "").strip()[:60]
+        raw_params = entry.get("params") if isinstance(entry.get("params"), dict) else {}
+        resolved_params: Dict[str, Any] = {}
+        unresolved_vars: List[str] = []
+
+        for pk, pv in raw_params.items():
+            if isinstance(pv, str) and pk not in _STRING_ENUM_PARAMS and pv.strip().lower() not in {"true", "false", "si", "sí", "no"}:
+                val, missing = resolve_formula_value(pv, takeoff_env or {})
+                if val is not None:
+                    resolved_params[pk] = val
+                else:
+                    for m in (missing or [pv.strip()[:30]]):
+                        if m not in unresolved_vars:
+                            unresolved_vars.append(m)
+            else:
+                resolved_params[pk] = pv
+
         expanded_items = evaluate_declarative_kit(
             kit_id=kit_id,
             default_params=kdef.get("default_params") or {},
             items_template=kdef.get("items_template") or [],
-            user_params=params,
+            user_params=resolved_params,
             work_type=work_type,
             include_complementary=include_complementary,
             require_explicit_dimensions=require_explicit_dimensions,
         )
         for it in expanded_items:
+            if unresolved_vars:
+                it["quantity"] = 0.0
+                it["quantity_estimated"] = True
+                it["calculation"] = f"Por computar (requiere definir: {', '.join(unresolved_vars[:3])})"[:240]
+            if label and float(it.get("quantity") or 0.0) > 0:
+                it["calculation"] = f"[{label}] {it['calculation']}"[:240]
+
             key = (it["chapter_code"], it["chapter_title"])
             bucket = chapters_map.setdefault(key, [])
             norm_desc = " ".join(str(it["description"] or "").upper().split())
@@ -885,14 +915,15 @@ def expand_detected_kits(
                     break
 
             if duplicate is not None:
-                # Si dos kits distintos generan el mismo bote/logística con idéntico volumen,
-                # evitar duplicar el volumen; si difieren y no son del mismo kit, consolidar sumando.
+                same_instance = duplicate.get("_instance_key") == instance_key
                 same_qty = abs(float(duplicate["quantity"] or 0.0) - float(it["quantity"] or 0.0)) < 0.02
-                if duplicate.get("kit_id") == kit_id or (pref_0 in _SHARED_LOGISTICS_CODES and same_qty):
+                if same_instance or (pref_0 in _SHARED_LOGISTICS_CODES and same_qty):
                     duplicate["quantity"] = round(max(float(duplicate["quantity"] or 0.0), float(it["quantity"] or 0.0)), 4)
                 else:
                     duplicate["quantity"] = round(float(duplicate["quantity"] or 0.0) + float(it["quantity"] or 0.0), 4)
-                    duplicate["calculation"] = f"{duplicate['calculation']} + {it['calculation']}"[:240]
+                    duplicate["quantity_estimated"] = bool(duplicate.get("quantity_estimated") and it.get("quantity_estimated"))
+                    if float(it.get("quantity") or 0.0) > 0:
+                        duplicate["calculation"] = f"{duplicate['calculation']} + {it['calculation']}"[:240]
                 continue
 
             bucket.append({
@@ -902,10 +933,15 @@ def expand_detected_kits(
                 "quantity_estimated": it["quantity_estimated"],
                 "calculation": it["calculation"],
                 "is_complementary": it["is_complementary"],
-                "reason": it["reason"],
+                "reason": (f"{label}: {it['reason']}"[:240] if label else it["reason"]),
                 "preferred_codes": it["preferred_codes"],
                 "kit_id": kit_id,
+                "_instance_key": instance_key,
             })
+
+    for b_items in chapters_map.values():
+        for b_it in b_items:
+            b_it.pop("_instance_key", None)
 
     ordered_codes = ["E1", "E2", "E3", "E4", "E5", "E6", "E8", "E9"]
     sorted_keys = sorted(
