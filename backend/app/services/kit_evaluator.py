@@ -66,6 +66,12 @@ ENGINEERING_CONSTANTS: Dict[str, float] = {
 }
 
 _SAFE_VAR_NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,40}$")
+_SECONDARY_COUNT_KEYS = {
+    "extra_steel_kgf", "wc_count", "sink_count", "water_points", "drain_points",
+    "valves_count", "post_count", "tree_count", "prune_count", "manhole_count",
+    "sprinkler_count", "cabinet_count", "light_points", "outlet_points",
+    "panel_count", "reader_count", "gate_motor_count",
+}
 
 
 def _extract_missing_vars(expr: str, env: Dict[str, Any]) -> List[str]:
@@ -463,9 +469,16 @@ def evaluate_declarative_kit(
 
         raw_formula = str(tpl.get("qty_formula") or "1.0").strip()
         explicit_zero_formula = raw_formula in {"0", "0.0"}
+        missing_count_vars = [
+            v for v in _extract_missing_vars(raw_formula, {})
+            if v in _SECONDARY_COUNT_KEYS and v not in (user_params or {})
+        ]
         if require_explicit_dimensions and all_assumed:
             qty = 0.0
             calc_txt = "Sin medidas en el prompt (por computar)"
+        elif require_explicit_dimensions and missing_count_vars:
+            qty = 0.0
+            calc_txt = "Cantidad no indicada en alcance (por computar)"
         elif require_explicit_dimensions and raw_formula == "extra_steel_kgf" and (
             float(env.get("extra_steel_kgf") or 0.0) <= 0.0
             or "extra_steel_kgf" not in (user_params or {})
